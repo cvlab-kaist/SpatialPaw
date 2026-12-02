@@ -1,0 +1,18 @@
+# Pipeline process (e2e.py, score.py)
+numpy<2
+Pillow
+opencv-python-headless
+scipy
+pandas
+pyarrow
+requests
+msgpack
+orjson
+
+# Tool server (tool_server.py), in addition
+torch
+fastapi
+uvicorn
+transformers
+huggingface_hub
+# plus the requirements of SAM 3 (facebookresearch/sam3) and Depth Anything 3 (ByteDance-Seed/depth-anything-3)

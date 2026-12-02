@@ -1,0 +1,7 @@
+cache/
+results/
+__pycache__/
+*.pyc
+core/data
+core/tools
+core/spatial_agent/logs/
