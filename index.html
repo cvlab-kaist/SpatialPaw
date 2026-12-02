@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SpatialPaw</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/favicon-180.png">
+<meta name="description" content="SpatialPaw is a training-free agentic framework that delegates 3D spatial computation from the VLM to external modules, replacing multi-turn code generation with direct answering from a compact text graph.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,300;8..60,400;8..60,500;8..60,600&family=Manrope:wght@400;500;600;700;800&family=Fraunces:opsz,wght,SOFT@9..144,700,100&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Reading-progress bar -->
+<div id="progress-bar"></div>
+
+<div class="snowfall" aria-hidden="true"><i class="far"></i><i class="near"></i></div>
+
+<div class="layout">
+
+  <!-- ============================== SIDEBAR ============================== -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <span class="brand-mark">SpatialPaw</span>
+    </div>
+    <button class="mnav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="mnav-current">Overview</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+    <nav class="sidebar-nav" id="site-nav">
+      <a href="#hero" class="nav-link" data-section="hero" data-short="Overview">Overview</a>
+      <a href="#section1" class="nav-link" data-section="section1" data-short="Analysis">Analysis of multi-step spatial agents</a>
+      <a href="#section2" class="nav-link" data-section="section2" data-short="Method">Method</a>
+      <a href="#section3" class="nav-link" data-section="section3" data-short="Results">Quantitative results</a>
+      <a href="#section5" class="nav-link" data-section="section5" data-short="PawPrints">PawPrints</a>
+      <a href="#citation" class="nav-link" data-section="citation" data-short="Citation">Citation</a>
+    </nav>
+  </aside>
+
+  <!-- ============================== MAIN ============================== -->
+  <main class="content">
+
+    <!-- ============== HERO ============== -->
+    <section id="hero" class="sec hero">
+
+      <!-- Centered title / authors / links block -->
+      <div class="hero-head">
+        <h1 class="hero-title">
+          <span class="hero-warm">Spatial</span><span class="hero-accent">Paw</span><img class="hero-paw hero-cat" src="assets/snow-cat.png" alt="" width="334" height="543"><br>
+          <span class="hero-sub">Delegating Spatial Reasoning for Fast, Lightweight Training-Free Agents</span>
+        </h1>
+
+        <div class="authors-grid">
+          <div class="author-card"><a class="author-name" href="https://sites.google.com/view/minjeon/home" target="_blank" rel="noopener">Minkyeong Jeon</a><sup>1</sup></div>
+          <div class="author-card"><a class="author-name" href="https://seokju-cho.github.io/" target="_blank" rel="noopener">Seokju Cho</a><sup>1</sup></div>
+          <div class="author-card"><span class="author-name">Eunju Yang</span><sup>1</sup></div>
+          <div class="author-card"><span class="author-name">Donghwan Shin</span><sup>1</sup></div>
+          <div class="author-card"><a class="author-name" href="https://hg010303.github.io/" target="_blank" rel="noopener">Honggyu An</a><sup>1</sup></div>
+          <div class="author-card"><a class="author-name" href="https://sjpark5800.github.io/" target="_blank" rel="noopener">Seojeong Park</a><sup>1</sup></div>
+          <span class="authors-break" aria-hidden="true"></span>
+          <div class="author-card"><a class="author-name" href="https://woo1726.github.io/" target="_blank" rel="noopener">Wooseok Jang</a><sup>1</sup></div>
+          <div class="author-card"><a class="author-name" href="https://crepejung00.github.io/" target="_blank" rel="noopener">Jaewoo Jung</a><sup>1</sup></div>
+          <div class="author-card"><span class="author-name">Mungyeom Kim</span><sup>1</sup></div>
+          <div class="author-card"><a class="author-name" href="https://minhungchen.netlify.app/" target="_blank" rel="noopener">Min-Hung Chen</a><sup>2</sup></div>
+          <div class="author-card"><a class="author-name" href="https://scholar.google.com/citations?user=KB5XZGIAAAAJ&amp;hl=en" target="_blank" rel="noopener">Hyunjung Shim</a><sup>1,&dagger;</sup></div>
+          <div class="author-card"><a class="author-name" href="https://cvlab.kaist.ac.kr/members/faculty" target="_blank" rel="noopener">Seungryong Kim</a><sup>1,&dagger;</sup></div>
+        </div>
+        <p class="affil-legend">
+          <sup>1</sup>KAIST &nbsp;&nbsp;·&nbsp;&nbsp;
+          <sup>2</sup>NVIDIA &nbsp;&nbsp;·&nbsp;&nbsp;
+          <span class="affil-foot"><sup>&dagger;</sup>Co-corresponding author</span>
+        </p>
+        
+
+        <div class="links-row">
+          <a href="https://arxiv.org/abs/2612.02447" class="link-btn" target="_blank" rel="noopener">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <span>Paper</span>
+          </a>
+          <a href="https://github.com/cvlab-kaist/SpatialPaw" class="link-btn" target="_blank" rel="noopener">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 18 22 12 16 6"></polyline>
+              <polyline points="8 6 2 12 8 18"></polyline>
+            </svg>
+            <span>Code</span>
+          </a>
+          <a href="https://huggingface.co/datasets/minkyeongjeon/SpatialPaw-PawPrints" class="link-btn" target="_blank" rel="noopener">
+            <svg class="link-btn-fill" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+              <path d="M1.4446 11.5059c0 1.1021.1673 2.1585.4847 3.1563-.0378-.0028-.0691-.0058-.1058-.0058-.4209 0-.8015.16-1.0704.4512-.3454.3737-.4984.8335-.4316 1.293a1.576 1.576 0 0 0 .2148.5978c-.2319.1864-.4018.4456-.4844.7578-.0646.2448-.131.7543.2149 1.2794a1.4552 1.4552 0 0 0-.0625.1055c-.208.3923-.2207.8372-.0371 1.25.2783.6258.9696 1.1175 2.3126 1.6467.8356.3292 1.5988.5411 1.6056.543 1.1046.2847 2.104.4277 2.969.4277 1.4173 0 2.4754-.3849 3.1525-1.1446 1.538.2651 2.791.1403 3.592.006.6773.7555 1.7332 1.1387 3.1467 1.1387.8649 0 1.8643-.143 2.969-.4278.0068-.0019.77-.2138 1.6056-.543 1.343-.5292 2.0343-1.0208 2.3126-1.6466.1836-.4129.171-.8577-.037-1.25a1.4685 1.4685 0 0 0-.0626-.1056c.346-.525.2795-1.0346.2149-1.2793-.0826-.3122-.2525-.5714-.4844-.7579.11-.1816.1831-.3788.2148-.5977.0669-.4595-.0862-.9193-.4316-1.293-.2688-.2913-.6495-.4513-1.0704-.4513-.0209 0-.0376.0008-.0588.0018.3162-.9966.4846-2.0518.4846-3.1523 0-5.807-4.7362-10.5144-10.5789-10.5144-5.8426 0-10.5788 4.7073-10.5788 10.5144Zm10.5788-9.4831c5.2727 0 9.5476 4.246 9.5476 9.483a9.4201 9.4201 0 0 1-.2696 2.2365c-.0039-.0047-.0079-.011-.0117-.0156-.274-.3255-.6679-.5059-1.1075-.5059-.352 0-.714.1155-1.0763.3438-.2403.1517-.5058.422-.7793.7598-.2534-.3492-.608-.5832-1.0137-.6465a1.5174 1.5174 0 0 0-.2344-.0176c-.9263 0-1.4828.7993-1.6935 1.5177-.1046.2426-.6065 1.3482-1.3614 2.0978-1.1681 1.1601-1.4458 2.3534-.8396 3.6382-.843.1029-1.5836.0927-2.365-.006.5906-1.212.3626-2.4388-.8426-3.6322-.755-.7496-1.2568-1.8552-1.3614-2.0978-.2107-.7184-.7673-1.5177-1.6935-1.5177-.078 0-.1568.0054-.2344.0176-.4057.0633-.7604.2973-1.0137.6465-.2735-.3379-.539-.6081-.7794-.7598-.3622-.2283-.7243-.3438-1.0762-.3438-.4266 0-.8094.171-1.0821.4786a9.4208 9.4208 0 0 1-.2598-2.1936c0-5.237 4.2749-9.483 9.5475-9.483zM8.6443 7.0036c-.4838.0043-.9503.2667-1.1934.7227-.3536.6633-.1006 1.4873.5645 1.84.351.1862.4883-.5261.836-.6485.3107-.1095.841.399 1.0078.086.3536-.6634.1025-1.4874-.5625-1.84a1.3659 1.3659 0 0 0-.6524-.1602Zm6.8403 0c-.2199-.002-.4426.05-.6504.1602-.665.3526-.9181 1.1766-.5645 1.84.1669.313.6971-.1955 1.0079-.086.3476.1224.4867.8347.838.6485.6649-.3527.916-1.1767.5624-1.84-.243-.456-.7096-.7184-1.1934-.7227Zm-9.7565 1.418a.8768.8768 0 0 0-.877.877c0 .4846.3925.877.877.877a.8768.8768 0 0 0 .877-.877.8768.8768 0 0 0-.877-.877zm12.6434 0c-.4845 0-.879.3925-.879.877 0 .4846.3945.877.879.877a.8768.8768 0 0 0 .877-.877.8768.8768 0 0 0-.877-.877zM8.7927 11.459c-.179-.003-.2793.1107-.2793.416 0 .8097.3874 2.125 1.4279 2.924.207-.7123 1.3453-1.2832 1.5079-1.2012.2315.1167.2191.4417.6074.7266.3884-.285.374-.6098.6056-.7266.1627-.082 1.3009.4889 1.5079 1.2012 1.0404-.799 1.4278-2.1144 1.4278-2.924 0-1.2212-1.583.6402-3.5413.6485-1.4686-.0061-2.7266-1.0558-3.2639-1.0645zM4.312 14.4768c.5792.365 1.6964 2.2751 2.1056 3.0177.1371.2488.371.3536.582.3536.4188 0 .7465-.4138.0391-.9395-1.0636-.791-.6914-2.0846-.1836-2.1642a.4302.4302 0 0 1 .0664-.004c.4616 0 .666.7892.666.7892s.5959 1.4898 1.6213 2.508c.942.9356 1.062 1.703.4961 2.6661-.0164-.004-.0159.0236-.1484.2149-.1853.2673-.4322.4688-.7188.6152-.5062.2269-1.1397.2696-1.7833.2696-1.037 0-2.1017-.1824-2.6975-.336-.0293-.0075-3.6505-.9567-3.1916-1.8224.0771-.1454.2033-.2031.3633-.2031.6463 0 1.823.9551 2.3283.9551.113 0 .196-.0865.2285-.2031.2249-.8045-3.2787-1.0522-2.9846-2.1642.0519-.1967.193-.2757.3907-.2754.854 0 2.7704 1.4923 3.172 1.4923.0307 0 .0525-.0085.0645-.0274.2012-.3227.1096-.5865-1.3087-1.4395-1.4182-.8533-2.4315-1.329-1.8653-1.9416.0651-.0707.1574-.1015.2695-.1015.8611.0002 2.8948 1.84 2.8948 1.84s.5487.5683.8809.5683c.0762 0 .1416-.0315.1855-.1054.2355-.3946-2.1858-2.2183-2.3224-2.971-.0926-.51.0641-.7676.3555-.7676-.0006.008.1701-.0285.4942.1759zm16.2257.5918c-.1366.7526-2.5579 2.5764-2.3224 2.9709.044.074.1092.1055.1855.1055.3321 0 .881-.5684.881-.5684s2.0336-1.8397 2.8947-1.84c.1121 0 .2044.0308.2695.1016.5662.6125-.447 1.0882-1.8653 1.9415-1.4183.853-1.51 1.1168-1.3087 1.4396.012.0188.0337.0273.0644.0273.4016 0 2.3181-1.4923 3.1721-1.4923.1977-.0002.3388.0787.3907.2754.294 1.112-3.2095 1.3597-2.9846 2.1642.0325.1166.1156.2032.2285.2032.5054 0 1.682-.9552 2.3283-.9552.16 0 .2862.0577.3633.2032.459.8656-3.1623 1.8149-3.1916 1.8224-.5958.1535-1.6605.336-2.6975.336-.6351 0-1.261-.0409-1.7638-.2599-.2949-.1472-.5488-.3516-.7383-.625-.0411-.0682-.1026-.1476-.1426-.205-.5726-.9679-.455-1.7371.4903-2.676 1.0254-1.0182 1.6212-2.508 1.6212-2.508s.2044-.7891.666-.7891a.4318.4318 0 0 1 .0665.0039c.5078.0796.88 1.3732-.1836 2.1642-.7074.5257-.3797.9395.039.9395.211 0 .445-.1047.5821-.3535.4092-.7426 1.5264-2.6527 2.1056-3.0178.5588-.3524.99-.1816.8497.5918z"></path>
+            </svg>
+            <span>Benchmark</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Teaser video + clickable chapter thumbnails -->
+      <figure class="figure-wide teaser-video">
+        <video id="teaser-video" src="assets/teaser.mp4" controls playsinline preload="metadata" aria-label="SpatialPaw teaser video"></video>
+      </figure>
+      <div class="video-chapters" aria-label="Video chapters">
+        <button class="video-chapter" type="button" data-time="0">
+          <img src="assets/teaser_chapters/ch1.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">0:00</span>
+          <span class="video-chapter-title">Introduction</span>
+        </button>
+        <button class="video-chapter" type="button" data-time="8.5">
+          <img src="assets/teaser_chapters/ch2.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">0:08</span>
+          <span class="video-chapter-title">Task: Spatial Reasoning in 3D/4D</span>
+        </button>
+        <button class="video-chapter" type="button" data-time="22.5">
+          <img src="assets/teaser_chapters/ch3.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">0:22</span>
+          <span class="video-chapter-title">Multi-Step Agent Pipeline Example</span>
+        </button>
+        <button class="video-chapter" type="button" data-time="53.5">
+          <img src="assets/teaser_chapters/ch4.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">0:53</span>
+          <span class="video-chapter-title">Where Multi-Step Agents Struggle</span>
+        </button>
+        <button class="video-chapter" type="button" data-time="91.5">
+          <img src="assets/teaser_chapters/ch5.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">1:31</span>
+          <span class="video-chapter-title">Unrecovered Code Errors</span>
+        </button>
+        <button class="video-chapter" type="button" data-time="118">
+          <img src="assets/teaser_chapters/ch6.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">1:58</span>
+          <span class="video-chapter-title">SpatialPaw: A Prefilled Text Graph Is Enough</span>
+        </button>
+        <button class="video-chapter" type="button" data-time="164">
+          <img src="assets/teaser_chapters/ch7.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">2:44</span>
+          <span class="video-chapter-title">Accuracy versus Median Time</span>
+        </button>
+        <button class="video-chapter" type="button" data-time="197.5">
+          <img src="assets/teaser_chapters/ch8.jpg" alt="" width="480" height="304" loading="lazy">
+          <span class="video-chapter-time">3:17</span>
+          <span class="video-chapter-title">Conclusion</span>
+        </button>
+      </div>
+      <!-- YouTube-style timeline: hover shows the frame at that moment, click jumps there -->
+      <div class="video-scrub" id="teaser-scrub" data-duration="234.5" aria-hidden="true">
+        <div class="video-scrub-track"><div class="video-scrub-fill"></div></div>
+        <div class="video-scrub-preview" hidden>
+          <div class="video-scrub-frame"></div>
+          <span class="video-scrub-label"></span>
+        </div>
+      </div>
+
+      <figure class="figure-wide trace-figure">
+        <div class="trace-frame-box">
+        <iframe class="trace-frame" src="assets/trace_344/index.html" data-base-speed="1" scrolling="no"
+                title="Live replay of the traces of SpatialClaw and SpatialPaw on the same question about which direction an ambulance is moving. SpatialClaw takes 17 VLM turns, 20 tool calls and 53.1 seconds and answers wrong. SpatialPaw takes 2 VLM calls, 4 tool calls and 19.2 seconds and answers correctly. Each trace can be scrolled."></iframe>
+        </div>
+        <noscript><img src="assets/trace_comparison.png" width="1720" height="836" alt="Final state of the two traces. SpatialClaw answers A, wrong, after 17 turns and 53.1 seconds. SpatialPaw answers D, correct, in 19.2 seconds."></noscript>
+        <div class="speed-chips" role="group" aria-label="Playback speed">
+          <span class="speed-label">Speed</span>
+          <button class="speed-chip is-active" type="button" data-speed="1" aria-pressed="true">1&times;</button>
+          <button class="speed-chip" type="button" data-speed="1.5" aria-pressed="false">1.5&times;</button>
+          <button class="speed-chip" type="button" data-speed="2" aria-pressed="false">2&times;</button>
+          <button class="speed-chip" type="button" data-speed="3" aria-pressed="false">3&times;</button>
+          <button class="speed-chip speed-restart" type="button" data-restart>Restart</button>
+        </div>
+        <figcaption class="caption-center">
+          <strong>A Multi-Step Agent vs. SpatialPaw</strong><br>
+          Both run on the same question with Qwen3.5-4B as the backbone.
+        </figcaption>
+      </figure>
+
+    </section>
+
+    <!-- ============== SECTION 1: ANALYSIS OF MULTI-TURN SPATIAL AGENT ============== -->
+    <section id="section1" class="sec">
+      <div class="sec-label">ANALYSIS</div>
+      <h2 class="sec-heading">Analysis of Multi-Step Spatial Agents</h2>
+      <figure class="figure-medium">
+        <div class="compare-grid">
+          <div class="compare-panel">
+            <img src="assets/spatialpaw_fig1a.png" width="2106" height="1274"
+                 alt="Multi-step agent. The VLM repeatedly decodes tool-calling code, runs tools, and reads errors and logs across many turns.">
+          </div>
+          <div class="compare-panel">
+            <img src="assets/spatialpaw_fig1b.png" width="2106" height="766"
+                 alt="SpatialPaw. The VLM decodes a short selection, modules build a text graph that is read only in the prefill, and the VLM decodes a short answer.">
+          </div>
+        </div>
+        <figcaption>
+          <strong>Multi-step agents vs. SpatialPaw.</strong><br>
+          <strong>(a)</strong> Existing spatial agents repeatedly decode tool-calling code and revise it
+          from execution feedback across turns.<br>
+          <strong>(b)</strong> SpatialPaw restricts the VLM to a short selection while external modules
+          build a compact text graph in one pass, which the VLM reads in a shared prefill to answer by
+          parallel majority voting.
+        </figcaption>
+      </figure>
+
+      <p class="sec-lead">
+        We measure how the multi-step loop behaves across model scales and find that its main limitation shifts
+        from <strong class="hl">reliability</strong> on small models to
+        <strong class="hl">latency</strong> on large ones.
+      </p>
+
+      <!-- ANALYSIS-TOGGLES:START (tools/build_analysis_charts.py) -->
+      <details class="toggle" open>
+        <summary><span>On <strong class="toggle-key">small models</strong>, agents built for large models break down</span></summary>
+        <div class="toggle-body">
+          <p>
+            All agents below use a 4B backbone on the same 700 questions.
+          </p>
+          <div class="ch-trio">
+            <div class="ch-cell">
+            <div class="ch-panel">
+              <p class="ch-sub">Steps with an error (%)</p>
+              <svg viewBox="0 0 250 166" role="img" focusable="false"><line class="ch-grid ch-base" x1="30" x2="244" y1="144.0" y2="144.0"/><text class="ch-tick" x="25" y="147.0" text-anchor="end">0</text><line class="ch-grid" x1="30" x2="244" y1="114.5" y2="114.5"/><text class="ch-tick" x="25" y="117.5" text-anchor="end">25</text><line class="ch-grid" x1="30" x2="244" y1="85.0" y2="85.0"/><text class="ch-tick" x="25" y="88.0" text-anchor="end">50</text><line class="ch-grid" x1="30" x2="244" y1="55.5" y2="55.5"/><text class="ch-tick" x="25" y="58.5" text-anchor="end">75</text><line class="ch-grid" x1="30" x2="244" y1="26.0" y2="26.0"/><text class="ch-tick" x="25" y="29.0" text-anchor="end">100</text><path class="ch-c2" d="M46.8 144.0V93.0Q46.8 90.0 49.8 90.0H63.8Q66.8 90.0 66.8 93.0V144.0Z"><title>SpatialClaw, steps with an error: 45.8%</title></path><text class="ch-val" x="56.8" y="86.0" text-anchor="middle">45.8</text><text class="ch-x" x="56.8" y="158" text-anchor="middle">SpatialClaw</text><path class="ch-c2" d="M100.2 144.0V88.7Q100.2 85.7 103.2 85.7H117.2Q120.2 85.7 120.2 88.7V144.0Z"><title>EvoSpatial, steps with an error: 49.4%</title></path><text class="ch-val" x="110.2" y="81.7" text-anchor="middle">49.4</text><text class="ch-x" x="110.2" y="158" text-anchor="middle">EvoSpatial</text><path class="ch-c2" d="M153.8 144.0V86.8Q153.8 83.8 156.8 83.8H170.8Q173.8 83.8 173.8 86.8V144.0Z"><title>MSSR, steps with an error: 51.0%</title></path><text class="ch-val" x="163.8" y="79.8" text-anchor="middle">51.0</text><text class="ch-x" x="163.8" y="158" text-anchor="middle">MSSR</text><path class="ch-c2" d="M207.2 144.0V144.0Q207.2 142.3 208.9 142.3H225.6Q227.2 142.3 227.2 144.0V144.0Z"><title>S-Agent 2.0, steps with an error: 1.4%</title></path><text class="ch-val" x="217.2" y="138.3" text-anchor="middle">1.4</text><text class="ch-x" x="217.2" y="158" text-anchor="middle">S-Agent 2.0</text></svg>
+            </div>
+              <p class="ch-title"><b>(a)</b> Code often fails</p>
+              <p class="ch-note">With a 4B backbone, nearly half of the steps in code-generating agents raise an error.</p>
+            </div>
+            <div class="ch-cell">
+            <div class="ch-panel">
+              <p class="ch-sub">After a failed step (%)</p>
+              <p class="ch-legend"><span><i class="ch-c1"></i>next step fails</span><span><i class="ch-c2"></i>same exception</span></p>
+              <svg viewBox="0 0 250 166" role="img" focusable="false"><line class="ch-grid ch-base" x1="30" x2="244" y1="144.0" y2="144.0"/><text class="ch-tick" x="25" y="147.0" text-anchor="end">0</text><line class="ch-grid" x1="30" x2="244" y1="114.5" y2="114.5"/><text class="ch-tick" x="25" y="117.5" text-anchor="end">25</text><line class="ch-grid" x1="30" x2="244" y1="85.0" y2="85.0"/><text class="ch-tick" x="25" y="88.0" text-anchor="end">50</text><line class="ch-grid" x1="30" x2="244" y1="55.5" y2="55.5"/><text class="ch-tick" x="25" y="58.5" text-anchor="end">75</text><line class="ch-grid" x1="30" x2="244" y1="26.0" y2="26.0"/><text class="ch-tick" x="25" y="29.0" text-anchor="end">100</text><path class="ch-c1" d="M35.8 144.0V56.8Q35.8 53.8 38.8 53.8H52.8Q55.8 53.8 55.8 56.8V144.0Z"><title>SpatialClaw, next step fails: 76.4%</title></path><text class="ch-val" x="45.8" y="49.8" text-anchor="middle">76.4</text><path class="ch-c2" d="M57.8 144.0V73.0Q57.8 70.0 60.8 70.0H74.8Q77.8 70.0 77.8 73.0V144.0Z"><title>SpatialClaw, same exception: 62.7%</title></path><text class="ch-val" x="67.8" y="66.0" text-anchor="middle">62.7</text><text class="ch-x" x="56.8" y="158" text-anchor="middle">SpatialClaw</text><path class="ch-c1" d="M89.2 144.0V54.6Q89.2 51.6 92.2 51.6H106.2Q109.2 51.6 109.2 54.6V144.0Z"><title>EvoSpatial, next step fails: 78.3%</title></path><text class="ch-val" x="99.2" y="47.6" text-anchor="middle">78.3</text><path class="ch-c2" d="M111.2 144.0V71.8Q111.2 68.8 114.2 68.8H128.2Q131.2 68.8 131.2 71.8V144.0Z"><title>EvoSpatial, same exception: 63.7%</title></path><text class="ch-val" x="121.2" y="64.8" text-anchor="middle">63.7</text><text class="ch-x" x="110.2" y="158" text-anchor="middle">EvoSpatial</text><path class="ch-c1" d="M142.8 144.0V78.4Q142.8 75.4 145.8 75.4H159.8Q162.8 75.4 162.8 78.4V144.0Z"><title>MSSR, next step fails: 58.1%</title></path><text class="ch-val" x="152.8" y="71.4" text-anchor="middle">58.1</text><path class="ch-c2" d="M164.8 144.0V120.9Q164.8 117.9 167.8 117.9H181.8Q184.8 117.9 184.8 120.9V144.0Z"><title>MSSR, same exception: 22.1%</title></path><text class="ch-val" x="174.8" y="113.9" text-anchor="middle">22.1</text><text class="ch-x" x="163.8" y="158" text-anchor="middle">MSSR</text><path class="ch-c1" d="M196.2 144.0V130.2Q196.2 127.2 199.2 127.2H213.2Q216.2 127.2 216.2 130.2V144.0Z"><title>S-Agent 2.0, next step fails: 14.2%</title></path><text class="ch-val" x="206.2" y="123.2" text-anchor="middle">14.2</text><path class="ch-c2" d="M218.2 144.0V136.9Q218.2 133.9 221.2 133.9H235.2Q238.2 133.9 238.2 136.9V144.0Z"><title>S-Agent 2.0, same exception: 8.6%</title></path><text class="ch-val" x="228.2" y="129.9" text-anchor="middle">8.6</text><text class="ch-x" x="217.2" y="158" text-anchor="middle">S-Agent 2.0</text></svg>
+            </div>
+              <p class="ch-title"><b>(b)</b> Errors are not recovered</p>
+              <p class="ch-note">When a step fails, the next step usually fails as well, often with the same exception.</p>
+            </div>
+            <div class="ch-cell">
+            <div class="ch-panel">
+              <p class="ch-sub">Calls per question</p>
+              <p class="ch-legend"><span><i class="ch-c1"></i>reconstruction</span><span><i class="ch-c2"></i>segmentation</span></p>
+              <svg viewBox="0 0 250 166" role="img" focusable="false"><line class="ch-grid ch-base" x1="30" x2="244" y1="144.0" y2="144.0"/><text class="ch-tick" x="25" y="147.0" text-anchor="end">0</text><line class="ch-grid" x1="30" x2="244" y1="114.5" y2="114.5"/><text class="ch-tick" x="25" y="117.5" text-anchor="end">2</text><line class="ch-grid" x1="30" x2="244" y1="85.0" y2="85.0"/><text class="ch-tick" x="25" y="88.0" text-anchor="end">4</text><line class="ch-grid" x1="30" x2="244" y1="55.5" y2="55.5"/><text class="ch-tick" x="25" y="58.5" text-anchor="end">6</text><line class="ch-grid" x1="30" x2="244" y1="26.0" y2="26.0"/><text class="ch-tick" x="25" y="29.0" text-anchor="end">8</text><path class="ch-c1" d="M35.8 144.0V103.8Q35.8 100.8 38.8 100.8H52.8Q55.8 100.8 55.8 103.8V144.0Z"><title>SpatialClaw, reconstruction: 2.9 calls</title></path><text class="ch-val" x="45.8" y="96.8" text-anchor="middle">2.9</text><path class="ch-c2" d="M57.8 144.0V94.3Q57.8 91.3 60.8 91.3H74.8Q77.8 91.3 77.8 94.3V144.0Z"><title>SpatialClaw, segmentation: 3.6 calls</title></path><text class="ch-val" x="67.8" y="87.3" text-anchor="middle">3.6</text><text class="ch-x" x="56.8" y="158" text-anchor="middle">SpatialClaw</text><path class="ch-c1" d="M89.2 144.0V95.5Q89.2 92.5 92.2 92.5H106.2Q109.2 92.5 109.2 95.5V144.0Z"><title>EvoSpatial, reconstruction: 3.5 calls</title></path><text class="ch-val" x="99.2" y="88.5" text-anchor="middle">3.5</text><path class="ch-c2" d="M111.2 144.0V96.8Q111.2 93.8 114.2 93.8H128.2Q131.2 93.8 131.2 96.8V144.0Z"><title>EvoSpatial, segmentation: 3.4 calls</title></path><text class="ch-val" x="121.2" y="89.8" text-anchor="middle">3.4</text><text class="ch-x" x="110.2" y="158" text-anchor="middle">EvoSpatial</text><path class="ch-c1" d="M142.8 144.0V120.9Q142.8 117.9 145.8 117.9H159.8Q162.8 117.9 162.8 120.9V144.0Z"><title>MSSR, reconstruction: 1.8 calls</title></path><text class="ch-val" x="152.8" y="113.9" text-anchor="middle">1.8</text><path class="ch-c2" d="M164.8 144.0V40.8Q164.8 37.8 167.8 37.8H181.8Q184.8 37.8 184.8 40.8V144.0Z"><title>MSSR, segmentation: 20.4 calls (bar cut)</title></path><line class="ch-cut" x1="163.2" y1="57.8" x2="186.2" y2="51.8"/><text class="ch-val" x="174.8" y="33.8" text-anchor="middle">20.4</text><text class="ch-x" x="163.8" y="158" text-anchor="middle">MSSR</text><path class="ch-c1" d="M196.2 144.0V129.2Q196.2 126.2 199.2 126.2H213.2Q216.2 126.2 216.2 129.2V144.0Z"><title>S-Agent 2.0, reconstruction: 1.2 calls</title></path><text class="ch-val" x="206.2" y="122.2" text-anchor="middle">1.2</text><path class="ch-c2" d="M218.2 144.0V52.7Q218.2 49.7 221.2 49.7H235.2Q238.2 49.7 238.2 52.7V144.0Z"><title>S-Agent 2.0, segmentation: 6.4 calls</title></path><text class="ch-val" x="228.2" y="45.7" text-anchor="middle">6.4</text><text class="ch-x" x="217.2" y="158" text-anchor="middle">S-Agent 2.0</text></svg>
+            </div>
+              <p class="ch-title"><b>(c)</b> Perception is repeated</p>
+              <p class="ch-note">Because tools are invoked inside step-by-step code, agents run expensive 3D reconstruction and segmentation several times within a single question.</p>
+            </div>
+          </div>
+          <div class="ch-dots" role="group" aria-label="Chart shown">
+            <button type="button" aria-label="Chart a"></button>
+            <button type="button" aria-label="Chart b"></button>
+            <button type="button" aria-label="Chart c"></button>
+          </div>
+        </div>
+      </details>
+
+      <details class="toggle">
+        <summary><span>On <strong class="toggle-key">large models</strong>, the multi-turn loop is slow</span></summary>
+        <div class="toggle-body">
+          <p>
+            Larger backbones write more reliable code, but the cost of the loop remains.
+          </p>
+          <ul>
+            <li><strong>Every question still takes many turns</strong> of planning, coding, and revision,
+              each decoded sequentially.</li>
+            <li><strong>Decoding dominates latency.</strong> With the 4B backbone, SpatialClaw spends most
+              of its time on tool execution. With the 27B and 125B backbones, decoding takes up most of
+              the time per question, while prefill takes at most about two seconds.</li>
+            <li><strong>SpatialPaw removes the loop.</strong> At 125B it stays competitive in accuracy
+              while running up to 10.6&times; faster.</li>
+          </ul>
+          <div class="ch-row ch-row-solo">
+            <div class="ch-panel ch-panel-wide">
+              <p class="ch-sub">Mean time per question (s)</p>
+              <p class="ch-legend"><span><i class="ch-c1"></i>prefill</span><span><i class="ch-c2"></i>decoding</span><span><i class="ch-c3"></i>tools</span></p>
+              <svg viewBox="0 0 320 196" role="img" focusable="false"><line class="ch-grid ch-base" x1="30" x2="314" y1="144.0" y2="144.0"/><text class="ch-tick" x="25" y="147.0" text-anchor="end">0</text><line class="ch-grid" x1="30" x2="314" y1="114.5" y2="114.5"/><text class="ch-tick" x="25" y="117.5" text-anchor="end">50</text><line class="ch-grid" x1="30" x2="314" y1="85.0" y2="85.0"/><text class="ch-tick" x="25" y="88.0" text-anchor="end">100</text><line class="ch-grid" x1="30" x2="314" y1="55.5" y2="55.5"/><text class="ch-tick" x="25" y="58.5" text-anchor="end">150</text><line class="ch-grid" x1="30" x2="314" y1="26.0" y2="26.0"/><text class="ch-tick" x="25" y="29.0" text-anchor="end">200</text><path class="ch-c1" d="M43.5 144.0V143.6Q43.5 143.6 43.5 143.6H61.5Q61.5 143.6 61.5 143.6V144.0Z"><title>SpatialClaw, prefill: 0.7 s</title></path><path class="ch-c2" d="M43.5 143.6V132.8Q43.5 132.8 43.5 132.8H61.5Q61.5 132.8 61.5 132.8V143.6Z"><title>SpatialClaw, decoding: 18.4 s</title></path><line class="ch-gap" x1="43.5" x2="61.5" y1="132.8" y2="132.8"/><path class="ch-c3" d="M43.5 132.8V109.3Q43.5 106.3 46.5 106.3H58.5Q61.5 106.3 61.5 109.3V132.8Z"><title>SpatialClaw, tools: 44.8 s</title></path><text class="ch-val" x="52.5" y="102.3" text-anchor="middle">63.8</text><text class="ch-ratio" x="52.5" y="92.3" text-anchor="middle">5.0×</text><text class="ch-x" x="56.5" y="156" text-anchor="end" transform="rotate(-32 56.5 156)">SpatialClaw</text><path class="ch-c1" d="M88.5 144.0V143.5Q88.5 143.5 88.5 143.5H106.5Q106.5 143.5 106.5 143.5V144.0Z"><title>EvoSpatial, prefill: 0.9 s</title></path><path class="ch-c2" d="M88.5 143.5V114.4Q88.5 114.4 88.5 114.4H106.5Q106.5 114.4 106.5 114.4V143.5Z"><title>EvoSpatial, decoding: 49.2 s</title></path><line class="ch-gap" x1="88.5" x2="106.5" y1="114.4" y2="114.4"/><path class="ch-c3" d="M88.5 114.4V104.6Q88.5 101.6 91.5 101.6H103.5Q106.5 101.6 106.5 104.6V114.4Z"><title>EvoSpatial, tools: 21.8 s</title></path><text class="ch-val" x="97.5" y="97.6" text-anchor="middle">71.9</text><text class="ch-ratio" x="97.5" y="87.6" text-anchor="middle">5.6×</text><text class="ch-x" x="101.5" y="156" text-anchor="end" transform="rotate(-32 101.5 156)">EvoSpatial</text><path class="ch-c1" d="M133.5 144.0V142.8Q133.5 142.8 133.5 142.8H151.5Q151.5 142.8 151.5 142.8V144.0Z"><title>S-Agent 2.0, prefill: 2.0 s</title></path><path class="ch-c2" d="M133.5 142.8V133.6Q133.5 133.6 133.5 133.6H151.5Q151.5 133.6 151.5 133.6V142.8Z"><title>S-Agent 2.0, decoding: 15.6 s</title></path><line class="ch-gap" x1="133.5" x2="151.5" y1="133.6" y2="133.6"/><path class="ch-c3" d="M133.5 133.6V105.0Q133.5 102.0 136.5 102.0H148.5Q151.5 102.0 151.5 105.0V133.6Z"><title>S-Agent 2.0, tools: 53.5 s</title></path><text class="ch-val" x="142.5" y="98.0" text-anchor="middle">71.1</text><text class="ch-ratio" x="142.5" y="88.0" text-anchor="middle">5.6×</text><text class="ch-x" x="146.5" y="156" text-anchor="end" transform="rotate(-32 146.5 156)">S-Agent 2.0</text><path class="ch-c1" d="M178.5 144.0V143.7Q178.5 143.7 178.5 143.7H196.5Q196.5 143.7 196.5 143.7V144.0Z"><title>SpatialPaw, prefill: 0.5 s</title></path><path class="ch-c2" d="M178.5 143.7V139.6Q178.5 139.6 178.5 139.6H196.5Q196.5 139.6 196.5 139.6V143.7Z"><title>SpatialPaw, decoding: 6.9 s</title></path><line class="ch-gap" x1="178.5" x2="196.5" y1="139.6" y2="139.6"/><path class="ch-c3" d="M178.5 139.6V139.5Q178.5 136.5 181.5 136.5H193.5Q196.5 136.5 196.5 139.5V139.6Z"><title>SpatialPaw, tools: 5.3 s</title></path><text class="ch-val ch-ours" x="187.5" y="132.5" text-anchor="middle">12.8</text><text class="ch-x ch-ours" x="191.5" y="156" text-anchor="end" transform="rotate(-32 191.5 156)">SpatialPaw</text><path class="ch-c1" d="M237.5 144.0V142.3Q237.5 142.3 237.5 142.3H255.5Q255.5 142.3 255.5 142.3V144.0Z"><title>27B, prefill: 2.9 s</title></path><path class="ch-c2" d="M237.5 142.3V59.7Q237.5 59.7 237.5 59.7H255.5Q255.5 59.7 255.5 59.7V142.3Z"><title>27B, decoding: 140.0 s</title></path><line class="ch-gap" x1="237.5" x2="255.5" y1="59.7" y2="59.7"/><path class="ch-c3" d="M237.5 59.7V51.1Q237.5 48.1 240.5 48.1H252.5Q255.5 48.1 255.5 51.1V59.7Z"><title>27B, tools: 19.6 s</title></path><text class="ch-val" x="246.5" y="44.1" text-anchor="middle">162.5</text><text class="ch-x" x="250.5" y="156" text-anchor="end" transform="rotate(-32 250.5 156)">27B</text><path class="ch-c1" d="M282.5 144.0V142.6Q282.5 142.6 282.5 142.6H300.5Q300.5 142.6 300.5 142.6V144.0Z"><title>125B, prefill: 2.3 s</title></path><path class="ch-c2" d="M282.5 142.6V83.1Q282.5 83.1 282.5 83.1H300.5Q300.5 83.1 300.5 83.1V142.6Z"><title>125B, decoding: 101.0 s</title></path><line class="ch-gap" x1="282.5" x2="300.5" y1="83.1" y2="83.1"/><path class="ch-c3" d="M282.5 83.1V72.5Q282.5 69.5 285.5 69.5H297.5Q300.5 69.5 300.5 72.5V83.1Z"><title>125B, tools: 23.0 s</title></path><text class="ch-val" x="291.5" y="65.5" text-anchor="middle">126.3</text><text class="ch-x" x="295.5" y="156" text-anchor="end" transform="rotate(-32 295.5 156)">125B</text><line class="ch-sep" x1="217.0" x2="217.0" y1="10" y2="144"/><text class="ch-group" x="120.0" y="12" text-anchor="middle">4B backbone</text><text class="ch-group" x="269.0" y="12" text-anchor="middle">SpatialClaw</text></svg>
+            </div>
+          </div>
+        </div>
+      </details>
+      <!-- ANALYSIS-TOGGLES:END -->
+
+    </section>
+
+
+    <!-- ============== SECTION 2: METHOD ============== -->
+    <section id="section2" class="sec">
+      <div class="sec-label">METHOD</div>
+      <div class="arch-scope">   <!-- the pinned diagram on phones stays inside this block -->
+      <figure class="figure-wide figure-full arch" id="arch-figure">
+        <div class="arch-stack">
+          <img class="arch-base" src="assets/architecture.png" width="3386" height="1356"
+               alt="SpatialPaw architecture: the selector VLM picks objects, keyframes and view; SAM3 and Depth Anything 3 build a text graph; the answering VLM prefills it once into the KV cache and decodes five answers in parallel for a majority vote.">
+          <img class="arch-hi" src="assets/architecture.png" width="3386" height="1356" alt="" aria-hidden="true">
+        </div>
+        <div class="arch-dots" role="group" aria-label="Stage shown in the diagram">
+          <button type="button" data-stage="1" aria-label="Stage 1"></button>
+          <button type="button" data-stage="2" aria-label="Stage 2"></button>
+          <button type="button" data-stage="3" aria-label="Stage 3"></button>
+        </div>
+      </figure>
+
+      <div class="stage-grid">
+        <div class="stage-card" data-stage="1" tabindex="0">
+          <span class="stage-tag">Stage 1</span>
+          <h4 class="stage-title">Question-Conditioned Selection</h4>
+          <p>
+            Given video frames and the question, the VLM selects the objects, keyframes, and view
+            needed to answer it.
+          </p>
+          <dl class="stage-keys">
+            <dt><code>objects</code></dt>
+            <dd>The objects the question asks about.</dd>
+            <dt><code>keyframes</code></dt>
+            <dd>The keyframes in which each object is clearly visible.</dd>
+            <dt><code>view</code></dt>
+            <dd>The reference viewpoint in 3D space, either the camera or one of the objects.</dd>
+          </dl>
+        </div>
+
+        <div class="stage-card" data-stage="2" tabindex="0">
+          <span class="stage-tag">Stage 2</span>
+          <h4 class="stage-title">Text Graph Construction</h4>
+          <p>
+            Given the video and the selection, a deterministic perception pipeline synthesizes the text graph.
+          </p>
+          <dl class="stage-keys">
+            <dt><code>Depth Anything 3</code></dt>
+            <dd>Estimates metric depth and camera parameters.</dd>
+            <dt><code>SAM 3</code></dt>
+            <dd>Detects the queried objects in their keyframes.</dd>
+            <dt><code>text graph</code></dt>
+            <dd>Lifts the SAM 3 results into 3D with Depth Anything 3, computes 3D coordinates relative to
+              the selected <code>view</code>, and writes them frame by frame as compact text.</dd>
+          </dl>
+        </div>
+
+        <div class="stage-card" data-stage="3" tabindex="0">
+          <span class="stage-tag">Stage 3</span>
+          <h4 class="stage-title">Parallel Answering with Majority Vote</h4>
+          <dl class="stage-keys">
+            <dt><code>shared prefill</code></dt>
+            <dd>The video, question, and text graph are prefilled only once, and the resulting
+              <strong>KV cache</strong> is reused by every sample.</dd>
+            <dt><code>parallel decoding &amp; majority vote</code></dt>
+            <dd>To improve stability, multiple answers are decoded in parallel from the shared prefill
+              and aggregated by majority voting.</dd>
+          </dl>
+        </div>
+      </div>
+      </div>
+
+      <h3 class="sub-heading">Text graph construction example</h3>
+      <figure class="figure-wide figure-full">
+        <iframe class="tg-frame" src="assets/textgraph_344/index.html?theme=snow" scrolling="no" loading="lazy"
+                title="Step by step animation of text graph construction on the ambulance scene. SAM 3 masks the ambulance and the road in the video frames, Depth Anything 3 builds a point cloud, the masks select the object points in 3D, the center of each object is followed over the frames, and the positions, distances, bearings and velocities are written as the text graph."></iframe>
+        <figcaption>
+          <strong>From pixels to text, on the ambulance question.</strong>
+          Every point, mask and number is real pipeline output for this scene. Drag the point cloud to rotate it, or pick a step.
+        </figcaption>
+      </figure>
+
+    </section>
+
+    <!-- ============== SECTION 3: QUANTITATIVE RESULTS ============== -->
+    <section id="section3" class="sec">
+      <div class="sec-label">RESULTS</div>
+      <h2 class="sec-heading">Quantitative Results</h2>
+
+      <h3 class="sub-heading">Comparison with existing methods</h3>
+      <div class="table-wrap table-wrap--data">
+        <table class="results-table" id="accuracy-table" data-rank="all">
+          <colgroup>
+            <col class="col-method"><col class="col-backbone">
+            <col><col><col><col><col><col><col><col>
+          </colgroup>
+          <thead>
+            <tr>
+              <th class="th-left" rowspan="2">Method</th>
+              <th rowspan="2">Backbone</th>
+              <th class="grp" colspan="4">Spatio-temporal reasoning</th>
+              <th class="grp" colspan="3">Spatial reasoning</th>
+              <th class="grp" rowspan="2">Avg.</th>
+            </tr>
+            <tr>
+              <th class="grp-sub bench-name">DSI-<wbr>Bench</th><th class="bench-name">OSI-<wbr>Bench</th><th class="bench-name">MMSI-<wbr>Video-<wbr>Bench</th><th class="bench-name">VLM4D</th>
+              <th class="grp-sub bench-name">Mind<wbr>Cube</th><th class="bench-name">Omni<wbr>Spatial</th><th class="bench-name">View<wbr>Spatial</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-section"><td colspan="10">Expert models</td></tr>
+            <tr><td class="th-left">VG-LLM</td><td>Qwen2.5-VL-7B</td><td>44.8</td><td>20.2</td><td>26.8</td><td>46.3</td><td>44.3</td><td>40.0</td><td>42.5</td><td>37.8</td></tr>
+            <tr><td class="th-left">VLM-3R</td><td>LLaVA-Video-7B</td><td>36.8</td><td>23.6</td><td>25.3</td><td>44.0</td><td>31.0</td><td>43.0</td><td>42.0</td><td>35.1</td></tr>
+            <tr><td class="th-left">GSM</td><td>Qwen2.5-VL-7B</td><td>40.5</td><td>26.8</td><td>25.3</td><td>47.3</td><td>35.3</td><td>41.3</td><td>36.3</td><td>36.1</td></tr>
+            <tr><td class="th-left">GeoSR3D</td><td>Qwen2.5-VL-7B</td><td>43.8</td><td>21.9</td><td>24.8</td><td>47.5</td><td>44.3</td><td>41.3</td><td>41.8</td><td>37.9</td></tr>
+            <tr><td class="th-left">GeoSR4D</td><td>Qwen2.5-VL-7B</td><td>41.0</td><td>24.3</td><td>29.3</td><td>46.0</td><td>45.3</td><td>41.3</td><td>36.0</td><td>37.6</td></tr>
+            <tr><td class="th-left">DynThinker</td><td>Qwen3-VL-8B</td><td>45.0</td><td>22.9</td><td>27.3</td><td>58.0</td><td>78.3<sup>&dagger;</sup></td><td>45.5</td><td>48.8</td><td>41.2<sup>&dagger;</sup></td></tr>
+            <tr><td class="th-left">MLLM-4D</td><td>Qwen3-VL-8B</td><td>39.3</td><td>37.7</td><td>27.3</td><td>59.3</td><td>27.8</td><td>39.0</td><td>41.3</td><td>38.8</td></tr>
+            <tr><td class="th-left">4DThinker</td><td>Qwen2.5-VL-3B</td><td>29.0</td><td>19.0</td><td>22.5</td><td>35.8</td><td>23.0</td><td>34.3</td><td>27.8</td><td>27.3</td></tr>
+            <tr class="row-section"><td colspan="10">Trained agents</td></tr>
+            <tr><td class="th-left">Think3D</td><td>Qwen3-VL-4B</td><td>37.3</td><td>24.5</td><td>25.8</td><td>54.5</td><td>37.0<sup>&dagger;</sup></td><td>37.0</td><td>38.5</td><td>36.3<sup>&dagger;</sup></td></tr>
+            <tr><td class="th-left">ViLaSR</td><td>Qwen2.5-VL-7B</td><td>41.5</td><td>25.4</td><td>29.5</td><td>46.5</td><td>31.3</td><td>38.5</td><td>33.3</td><td>35.1</td></tr>
+            <tr><td class="th-left">SpaceTools</td><td>Qwen2.5-VL-3B</td><td>29.5</td><td>18.2</td><td>25.0</td><td>35.5</td><td>32.5</td><td>40.3</td><td>37.5</td><td>31.2</td></tr>
+            <tr class="row-section"><td colspan="10">Training-free agents</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>Qwen3.5-0.8B</td><td>27.5</td><td>18.6</td><td>22.8</td><td>36.0</td><td>36.2</td><td>41.5</td><td>34.2</td><td>31.0</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>Qwen3.5-2B</td><td>37.8</td><td>24.0</td><td>24.5</td><td>48.2</td><td>34.2</td><td>41.5</td><td>42.8</td><td>36.1</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>Qwen3.5-4B</td><td>53.8</td><td>29.9</td><td>32.5</td><td>61.0</td><td>59.0</td><td>47.0</td><td>47.8</td><td>47.3</td></tr>
+            <tr><td class="th-left">S-Agent2</td><td>Qwen3.5-4B</td><td>52.8</td><td>34.4</td><td>28.8</td><td>52.5</td><td>56.8</td><td>41.8</td><td>43.3</td><td>44.3</td></tr>
+            <tr><td class="th-left">EvoSpatial</td><td>Qwen3.5-4B</td><td>49.5</td><td>34.5</td><td>26.3</td><td>55.5</td><td>60.5</td><td>49.8</td><td>46.0</td><td>46.0</td></tr>
+            <tr><td class="th-left">MSSR</td><td>Qwen3.5-4B</td><td>28.5</td><td>6.4</td><td>13.3</td><td>19.0</td><td>30.0</td><td>18.3</td><td>28.3</td><td>20.5</td></tr>
+            <tr class="row-section row-picker"><td colspan="10">
+              <div class="backbone-picker-head">
+                <span class="backbone-picker-label">Base model and SpatialPaw, by backbone</span>
+                <button class="backbone-compare" type="button" aria-pressed="false">Compare multiple</button>
+              </div>
+              <div class="backbone-picker" role="group" aria-label="Backbone">
+                <button class="backbone-chip" type="button" data-backbone="a0" aria-pressed="false">Gemma 4 E4B</button>
+                <button class="backbone-chip" type="button" data-backbone="a1" aria-pressed="false">Qwen3.5-0.8B</button>
+                <button class="backbone-chip" type="button" data-backbone="a2" aria-pressed="false">Qwen3.5-2B</button>
+                <button class="backbone-chip is-active" type="button" data-backbone="a3" aria-pressed="true">Qwen3.5-4B</button>
+              </div>
+            </td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="a0" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="2">Gemma 4 E4B</td><td>38.0</td><td>23.1</td><td>24.5</td><td>49.5</td><td>40.3</td><td>42.5</td><td>42.3</td><td>37.2</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>56.5 <span class="delta imp">+18.5</span></td><td>33.0 <span class="delta imp">+9.9</span></td><td>28.8 <span class="delta imp">+4.3</span></td><td>64.5 <span class="delta imp">+15.0</span></td><td>56.5 <span class="delta imp">+16.2</span></td><td>47.8 <span class="delta imp">+5.3</span></td><td>50.3 <span class="delta imp">+8.0</span></td><td>48.2 <span class="delta imp">+11.0</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="a1" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="2">Qwen3.5-0.8B</td><td>27.0</td><td>16.4</td><td>22.8</td><td>35.5</td><td>36.5</td><td>38.5</td><td>35.8</td><td>30.3</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>32.5 <span class="delta imp">+5.5</span></td><td>27.6 <span class="delta imp">+11.2</span></td><td>20.3 <span class="delta reg">&minus;2.5</span></td><td>46.5 <span class="delta imp">+11.0</span></td><td>41.3 <span class="delta imp">+4.8</span></td><td>41.5 <span class="delta imp">+3.0</span></td><td>39.3 <span class="delta imp">+3.5</span></td><td>35.6 <span class="delta imp">+5.3</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="a2" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="2">Qwen3.5-2B</td><td>35.0</td><td>22.0</td><td>23.0</td><td>45.8</td><td>37.0</td><td>46.3</td><td>41.8</td><td>35.8</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>43.3 <span class="delta imp">+8.3</span></td><td>32.0 <span class="delta imp">+10.0</span></td><td>26.3 <span class="delta imp">+3.3</span></td><td>55.8 <span class="delta imp">+10.0</span></td><td>44.0 <span class="delta imp">+7.0</span></td><td>49.0 <span class="delta imp">+2.7</span></td><td>44.0 <span class="delta imp">+2.2</span></td><td>42.0 <span class="delta imp">+6.2</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="a3">
+            <tr><td class="th-left">Base model</td><td rowspan="2">Qwen3.5-4B</td><td>38.3</td><td>32.2</td><td>30.0</td><td>60.5</td><td>38.5</td><td>48.5</td><td>50.3</td><td>42.6</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>59.0 <span class="delta imp">+20.7</span></td><td>39.1 <span class="delta imp">+6.9</span></td><td>35.0 <span class="delta imp">+5.0</span></td><td>69.3 <span class="delta imp">+8.8</span></td><td>61.3 <span class="delta imp">+22.8</span></td><td>53.8 <span class="delta imp">+5.3</span></td><td>52.5 <span class="delta imp">+2.2</span></td><td>52.8 <span class="delta imp">+10.2</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="cap">
+        Accuracy (%) on four spatio-temporal reasoning benchmarks (DSI-Bench, OSI-Bench, MMSI-Video-Bench, VLM4D)
+        and three spatial reasoning benchmarks (MindCube, OmniSpatial, ViewSpatial), 400 questions each.
+        The base model and SpatialPaw are shown with Qwen3.5-4B. Pick another backbone to swap or add it.<br>
+        <span class="rank-key"><i class="rank-1"></i>1st</span>
+        <span class="rank-key"><i class="rank-2"></i>2nd</span>
+        <span class="rank-key"><i class="rank-3"></i>3rd</span>
+        among all rows shown. Small green and red numbers give the change of SpatialPaw from its base model.
+        <sup>&dagger;</sup>The training split of the benchmark is included in the model&rsquo;s training data,
+        so the result is excluded from its average and not ranked.
+      </p>
+
+      <h3 class="sub-heading">Larger backbones and other model families</h3>
+      <div class="table-wrap table-wrap--data">
+        <table class="results-table" id="backbone-table" data-rank="group">
+          <colgroup>
+            <col class="col-method"><col class="col-backbone">
+            <col><col><col><col><col><col><col><col>
+          </colgroup>
+          <thead>
+            <tr>
+              <th class="th-left" rowspan="2">Method</th>
+              <th rowspan="2">Backbone</th>
+              <th class="grp" colspan="4">Spatio-temporal reasoning</th>
+              <th class="grp" colspan="3">Spatial reasoning</th>
+              <th class="grp" rowspan="2">Avg.</th>
+            </tr>
+            <tr>
+              <th class="grp-sub bench-name">DSI-<wbr>Bench</th><th class="bench-name">OSI-<wbr>Bench</th><th class="bench-name">MMSI-<wbr>Video-<wbr>Bench</th><th class="bench-name">VLM4D</th>
+              <th class="grp-sub bench-name">Mind<wbr>Cube</th><th class="bench-name">Omni<wbr>Spatial</th><th class="bench-name">View<wbr>Spatial</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-section row-picker"><td colspan="10">
+              <div class="backbone-picker-head">
+                <span class="backbone-picker-label">Backbones, smallest to largest</span>
+                <button class="backbone-compare" type="button" aria-pressed="false">Compare multiple</button>
+              </div>
+              <div class="backbone-picker" role="group" aria-label="Backbone">
+                <button class="backbone-chip" type="button" data-backbone="b0" aria-pressed="false">Qwen3.5-9B</button>
+                <button class="backbone-chip" type="button" data-backbone="b1" aria-pressed="false">Gemma 4 26B-A4B</button>
+                <button class="backbone-chip" type="button" data-backbone="b2" aria-pressed="false">DiffusionGemma 26B-A4B</button>
+                <button class="backbone-chip is-active" type="button" data-backbone="b3" aria-pressed="true">Qwen3.8-27B</button>
+                <button class="backbone-chip" type="button" data-backbone="b4" aria-pressed="false">Gemma 4 31B</button>
+                <button class="backbone-chip" type="button" data-backbone="b5" aria-pressed="false">Qwen3.6-35B-A3B</button>
+                <button class="backbone-chip" type="button" data-backbone="b6" aria-pressed="false">Qwen3.8-Flash-Next (125B)</button>
+                <button class="backbone-chip" type="button" data-backbone="b7" aria-pressed="false">gpt-6-sol<sup>&Dagger;</sup></button>
+              </div>
+            </td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b0" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="3">Qwen3.5-9B</td><td>43.5</td><td>33.9</td><td>31.5</td><td>64.8</td><td>38.8</td><td>50.3</td><td>49.3</td><td>44.6</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>56.8</td><td>39.9</td><td>30.5</td><td>60.5</td><td>61.5</td><td>52.0</td><td>53.0</td><td>50.6</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>59.8 <span class="delta imp">+16.3</span></td><td>37.2 <span class="delta imp">+3.3</span></td><td>35.3 <span class="delta imp">+3.8</span></td><td>74.8 <span class="delta imp">+10.0</span></td><td>58.8 <span class="delta imp">+20.0</span></td><td>55.0 <span class="delta imp">+4.7</span></td><td>55.0 <span class="delta imp">+5.7</span></td><td>53.7 <span class="delta imp">+9.1</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b1" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="3">Gemma 4 26B-A4B</td><td>41.0</td><td>20.9</td><td>29.8</td><td>58.3</td><td>44.3</td><td>53.0</td><td>47.8</td><td>42.1</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>58.3</td><td>36.4</td><td>33.8</td><td>50.0</td><td>63.5</td><td>55.0</td><td>52.8</td><td>49.9</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>59.3 <span class="delta imp">+18.3</span></td><td>33.0 <span class="delta imp">+12.1</span></td><td>33.8 <span class="delta imp">+4.0</span></td><td>68.3 <span class="delta imp">+10.0</span></td><td>60.0 <span class="delta imp">+15.7</span></td><td>59.0 <span class="delta imp">+6.0</span></td><td>51.3 <span class="delta imp">+3.5</span></td><td>52.1 <span class="delta imp">+10.0</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b2" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="3">DiffusionGemma 26B-A4B</td><td>34.8</td><td>24.3</td><td>27.8</td><td>54.8</td><td>38.0</td><td>50.0</td><td>48.3</td><td>39.7</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>47.3</td><td>31.1</td><td>31.8</td><td>50.0</td><td>47.5</td><td>50.5</td><td>44.0</td><td>43.2</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>61.0 <span class="delta imp">+26.2</span></td><td>34.8 <span class="delta imp">+10.5</span></td><td>34.3 <span class="delta imp">+6.5</span></td><td>66.0 <span class="delta imp">+11.2</span></td><td>55.3 <span class="delta imp">+17.3</span></td><td>58.0 <span class="delta imp">+8.0</span></td><td>52.0 <span class="delta imp">+3.7</span></td><td>51.6 <span class="delta imp">+11.9</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b3">
+            <tr><td class="th-left">Base model</td><td rowspan="3">Qwen3.8-27B</td><td>47.8</td><td>35.7</td><td>37.0</td><td>72.0</td><td>41.5</td><td>54.0</td><td>54.8</td><td>49.0</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>62.5</td><td>43.2</td><td>42.8</td><td>77.0</td><td>72.8</td><td>62.3</td><td>58.8</td><td>59.9</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>60.8 <span class="delta imp">+13.0</span></td><td>42.0 <span class="delta imp">+6.3</span></td><td>41.3 <span class="delta imp">+4.3</span></td><td>77.8 <span class="delta imp">+5.8</span></td><td>72.5 <span class="delta imp">+31.0</span></td><td>59.3 <span class="delta imp">+5.3</span></td><td>58.3 <span class="delta imp">+3.5</span></td><td>58.8 <span class="delta imp">+9.8</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b4" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="3">Gemma 4 31B</td><td>45.0</td><td>29.6</td><td>37.5</td><td>68.3</td><td>50.3</td><td>56.3</td><td>49.8</td><td>48.1</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>63.5</td><td>36.9</td><td>39.3</td><td>68.3</td><td>75.8</td><td>60.3</td><td>55.8</td><td>57.1</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>62.3 <span class="delta imp">+17.3</span></td><td>38.7 <span class="delta imp">+9.1</span></td><td>40.5 <span class="delta imp">+3.0</span></td><td>78.3 <span class="delta imp">+10.0</span></td><td>70.3 <span class="delta imp">+20.0</span></td><td>55.0 <span class="delta reg">&minus;1.3</span></td><td>51.0 <span class="delta imp">+1.2</span></td><td>56.6 <span class="delta imp">+8.5</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b5" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="3">Qwen3.6-35B-A3B</td><td>45.8</td><td>35.7</td><td>31.5</td><td>66.5</td><td>36.5</td><td>50.8</td><td>50.0</td><td>45.2</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>62.3</td><td>37.5</td><td>31.0</td><td>68.5</td><td>67.0</td><td>56.5</td><td>54.5</td><td>53.9</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>59.8 <span class="delta imp">+14.0</span></td><td>36.0 <span class="delta imp">+0.3</span></td><td>37.0 <span class="delta imp">+5.5</span></td><td>75.5 <span class="delta imp">+9.0</span></td><td>59.3 <span class="delta imp">+22.8</span></td><td>58.0 <span class="delta imp">+7.2</span></td><td>54.3 <span class="delta imp">+4.3</span></td><td>54.2 <span class="delta imp">+9.0</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b6" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="3">Qwen3.8-Flash-Next (125B)</td><td>46.0</td><td>36.7</td><td>35.8</td><td>73.3</td><td>43.0</td><td>59.8</td><td>57.0</td><td>50.2</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>64.5</td><td>43.8</td><td>41.0</td><td>76.0</td><td>68.3</td><td>60.8</td><td>61.0</td><td>59.3</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>63.5 <span class="delta imp">+17.5</span></td><td>43.5 <span class="delta imp">+6.8</span></td><td>41.5 <span class="delta imp">+5.7</span></td><td>79.8 <span class="delta imp">+6.5</span></td><td>76.3 <span class="delta imp">+33.3</span></td><td>59.5 <span class="delta reg">&minus;0.3</span></td><td>61.0 <span class="delta imp">+4.0</span></td><td>60.7 <span class="delta imp">+10.5</span></td></tr>
+          </tbody>
+          <tbody class="backbone-group" data-backbone="b7" hidden>
+            <tr><td class="th-left">Base model</td><td rowspan="3">gpt-6-sol<sup>&Dagger;</sup></td><td>56.0</td><td>36.6</td><td>29.0</td><td>79.0</td><td>52.0</td><td>56.0</td><td>54.0</td><td>51.8</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>75.0</td><td>46.5</td><td>54.0</td><td>81.0</td><td>76.0</td><td>60.0</td><td>58.0</td><td>64.4</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>70.0 <span class="delta imp">+14.0</span></td><td>41.1 <span class="delta imp">+4.5</span></td><td>38.0 <span class="delta imp">+9.0</span></td><td>83.0 <span class="delta imp">+4.0</span></td><td>74.0 <span class="delta imp">+22.0</span></td><td>59.0 <span class="delta imp">+3.0</span></td><td>50.0 <span class="delta reg">&minus;4.0</span></td><td>59.3 <span class="delta imp">+7.5</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="cap">
+        The same seven benchmarks with the base model, SpatialClaw, and SpatialPaw on each backbone.<br>
+        <span class="rank-key"><i class="rank-1"></i>1st</span>
+        <span class="rank-key"><i class="rank-2"></i>2nd</span>
+        <span class="rank-key"><i class="rank-3"></i>3rd</span>
+        among the three rows of each backbone. Small green and red numbers give the change of SpatialPaw from its base model.
+        <sup>&Dagger;</sup>Proprietary VLM, evaluated on 100 sampled questions per benchmark.
+      </p>
+
+      <h3 class="sub-heading">Latency</h3>
+      <p class="sec-lead">
+        SpatialPaw is the fastest method on every backbone, and the gap widens with model size,
+        reaching a <strong class="hl">10.6&times;</strong> lower median time than SpatialClaw at 125B,
+        largely by avoiding multi-turn decoding.
+      </p>
+      <div class="table-wrap table-wrap--data">
+        <table class="results-table" id="latency-table">
+          <thead>
+            <tr>
+              <th class="th-left" rowspan="2">Method</th>
+              <th class="grp" colspan="2">Total time (s)</th>
+              <th class="grp" colspan="3">Mean breakdown (s)</th>
+              <th class="grp" rowspan="2">#Calls</th>
+            </tr>
+            <tr>
+              <th class="grp-sub">Mean</th><th>Median</th>
+              <th class="grp-sub">Prefill</th><th>Decoding</th><th>Tools</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-section"><td colspan="7">With Qwen3.5-4B</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>63.8</td><td>30.2</td><td>0.65</td><td>18.4</td><td>44.8</td><td>11.2</td></tr>
+            <tr><td class="th-left">EvoSpatial</td><td>71.9</td><td>60.1</td><td>0.89</td><td>49.2</td><td>21.8</td><td>16.6</td></tr>
+            <tr><td class="th-left">S-Agent2</td><td>71.1</td><td>79.9</td><td>2.04</td><td>15.6</td><td>53.5</td><td>31.3</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>12.8 <span class="delta imp">&times;5.0</span></td><td>11.2 <span class="delta imp">&times;2.7</span></td><td>0.53 <span class="delta imp">&times;1.2</span></td><td>6.9 <span class="delta imp">&times;2.3</span></td><td>5.3 <span class="delta imp">&times;4.1</span></td><td>6.9 <span class="delta imp">&times;1.6</span></td></tr>
+            <tr class="row-section"><td colspan="7">With Qwen3.8-27B</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>162.5</td><td>132.6</td><td>2.90</td><td>140.0</td><td>19.6</td><td>14.5</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>22.4 <span class="delta imp">&times;7.3</span></td><td>17.2 <span class="delta imp">&times;7.7</span></td><td>2.61 <span class="delta imp">&times;1.1</span></td><td>15.8 <span class="delta imp">&times;8.9</span></td><td>3.9 <span class="delta imp">&times;5.0</span></td><td>7.0 <span class="delta imp">&times;2.1</span></td></tr>
+            <tr class="row-section"><td colspan="7">With Qwen3.8-Flash-Next (125B)</td></tr>
+            <tr><td class="th-left">SpatialClaw</td><td>126.3</td><td>114.6</td><td>2.29</td><td>101.0</td><td>23.0</td><td>14.6</td></tr>
+            <tr class="row-ours"><td class="th-left">SpatialPaw (ours)</td><td>15.0 <span class="delta imp">&times;8.4</span></td><td>10.8 <span class="delta imp">&times;10.6</span></td><td>1.88 <span class="delta imp">&times;1.2</span></td><td>10.0 <span class="delta imp">&times;10.2</span></td><td>3.2 <span class="delta imp">&times;7.2</span></td><td>6.4 <span class="delta imp">&times;2.3</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="cap">
+        Mean and median end-to-end time per question, the mean time spent on prefill, on decoding, and outside
+        the VLM (tools), and the number of model calls per question. Factors are the reduction relative to the
+        second-best method with the same backbone.
+      </p>
+
+    </section>
+
+    <!-- ============== SECTION 5: PAWPRINTS ============== -->
+    <section id="section5" class="sec">
+      <div class="sec-label">BENCHMARK</div>
+      <h2 class="sec-heading">PawPrints</h2>
+      <p class="sec-lead">
+        We additionally propose <strong class="hl">PawPrints</strong>, a benchmark of 560 four-option
+        multiple-choice questions over 363 clips.
+      </p>
+      <ul class="paw-list">
+        <li><strong>Camera and object motion disentanglement.</strong>
+          The questions ask whether the camera or the object moves and which motion explains the change
+          seen in the image, so the two motions must be estimated jointly.</li>
+        <li><strong>Trajectory perception.</strong>
+          The questions ask for the shape of the path of an object on the ground as seen from above.</li>
+        <li><strong>Novel-view reasoning.</strong>
+          The questions are posed from an arbitrary third camera viewpoint outside the video, as in
+          novel view synthesis.</li>
+      </ul>
+
+      <figure class="figure-wide figure-full slider paw-examples" aria-label="PawPrints examples">
+        <div class="slider-window">
+          <div class="slider-track">
+            <div class="slide">
+              <div class="paw-m">
+                <img src="assets/paw_trajectory_q.png" width="811" height="906" loading="lazy" alt="PawPrints Trajectory Shape example. The video frames, the question and the four options.">
+                <details class="paw-ans paw-ans--wrong">
+                  <summary><span>Answer: EvoSpatial</span><span class="paw-verdict">B, incorrect</span></summary>
+                  <img src="assets/paw_trajectory_a.png" width="960" height="1023" loading="lazy" alt="EvoSpatial projects the path onto the wrong plane and answers B, a straight line.">
+                </details>
+                <details class="paw-ans paw-ans--right">
+                  <summary><span>Answer: SpatialPaw</span><span class="paw-verdict">C, correct</span></summary>
+                  <img src="assets/paw_trajectory_b.png" width="960" height="1023" loading="lazy" alt="SpatialPaw reads the top-down path from its text graph and answers C.">
+                </details>
+              </div>
+            </div>
+            <div class="slide">
+              <div class="paw-m">
+                <img src="assets/paw_occlusion_seq_q.png" width="808" height="942" loading="lazy" alt="PawPrints Occlusion Event Sequence example. The video frames, the question and the four options.">
+                <details class="paw-ans paw-ans--wrong">
+                  <summary><span>Answer: SpatialClaw</span><span class="paw-verdict">C, incorrect</span></summary>
+                  <img src="assets/paw_occlusion_seq_a.png" width="960" height="1023" loading="lazy" alt="SpatialClaw judges occlusion from the wrong reference view and answers C.">
+                </details>
+                <details class="paw-ans paw-ans--right">
+                  <summary><span>Answer: SpatialPaw</span><span class="paw-verdict">D, correct</span></summary>
+                  <img src="assets/paw_occlusion_seq_b.png" width="959" height="1023" loading="lazy" alt="SpatialPaw reads the novel-view text graph and answers D.">
+                </details>
+              </div>
+            </div>
+            <div class="slide">
+              <div class="paw-m">
+                <img src="assets/paw_occluding_q.png" width="808" height="907" loading="lazy" alt="PawPrints Occluding Object example. The video frames, the question and the four options.">
+                <details class="paw-ans paw-ans--wrong">
+                  <summary><span>Answer: EvoSpatial</span><span class="paw-verdict">D, incorrect</span></summary>
+                  <img src="assets/paw_occluding_a.png" width="960" height="1024" loading="lazy" alt="EvoSpatial mistakes the novel-view image for the last frame and answers D.">
+                </details>
+                <details class="paw-ans paw-ans--right">
+                  <summary><span>Answer: SpatialPaw</span><span class="paw-verdict">B, correct</span></summary>
+                  <img src="assets/paw_occluding_b.png" width="959" height="1024" loading="lazy" alt="SpatialPaw tracks the purple sphere over time and answers B.">
+                </details>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slider-dots">
+          <button class="slider-dot is-active" type="button" aria-current="true">Trajectory Shape</button>
+          <button class="slider-dot" type="button" aria-current="false">Occlusion Event Sequence</button>
+          <button class="slider-dot" type="button" aria-current="false">Occluding Object</button>
+        </div>
+      </figure>
+    </section>
+
+    <!-- ============== CITATION ============== -->
+    <section id="citation" class="sec">
+      <div class="sec-label">CITATION</div>
+      <h2 class="sec-heading">BibTeX</h2>
+      <div class="bib-wrap">
+        <pre class="bib"><code>@misc{jeon2026spatialpawdelegatingspatialreasoning,
+      title={SpatialPaw: Delegating Spatial Reasoning for Fast, Lightweight Training-Free Agents}, 
+      author={Minkyeong Jeon and Seokju Cho and Eunju Yang and Donghwan Shin and Honggyu An and Seojeong Park and Wooseok Jang and Jaewoo Jung and Mungyeom Kim and Min-Hung Chen and Hyunjung Shim and Seungryong Kim},
+      year={2026},
+      eprint={2612.02447},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.02447}, 
+}</code></pre>
+        <button class="copy-btn" id="copy-bib" aria-label="Copy BibTeX">Copy</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>Project page for SpatialPaw.</p>
+    </footer>
+
+  </main>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script
+  defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});"
+></script>
+<script src="script.js"></script>
+</body>
+</html>

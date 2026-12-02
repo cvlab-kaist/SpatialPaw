@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpatialClaw and SpatialPaw trace replay</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Layout: title → (video | QA) → two lanes side by side (agent trace, context window, counters). Single light look, recorded as a teaser. */
+:root{
+  --bg:#f6f7f9; --grid:#e9ecf1; --card:#ffffff; --ink:#111418; --muted:#6b7280; --faint:#9aa1ac; --line:#e3e6eb;
+  --sc:#e5484d; --sc-soft:#fdeeee; --sc-line:#f6c9cb;
+  --paw:#11a36b; --paw-soft:#e8f7f0; --paw-line:#bfe8d6;
+  --blue:#1663e0;
+  --hl-bad:#ffd9d9; --hl-bad-ink:#b4232a; --hl-good:#c9f0dc; --hl-good-ink:#0b6e47;
+  --prefill:#8b5cf6; --decode:#3b82f6; --tool:#f59e0b; --other:#d5d9e0;
+  --code-bg:#fbfbfc; --err:#c2262e; --ok:#0f8a5a;
+  --f-ui:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme:light;
+}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-ui);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px}
+.wrap{max-width:1500px;margin:0 auto;padding-block:22px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+h1{margin:0;text-align:center;font-weight:900;font-size:clamp(28px,4.2vw,54px);letter-spacing:-.03em;text-wrap:balance;line-height:1.05}
+h1 .vs{font-size:.5em;color:var(--faint);font-weight:700;margin:0 .25em;letter-spacing:0}
+h1 .paw{color:var(--blue)}
+.controls{display:flex;justify-content:center;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.controls button{font:600 13px var(--f-ui);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer}
+.controls button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.controls button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.clock{font:700 13px var(--f-mono);color:var(--ink);min-width:72px;text-align:center}
+
+/* top row */
+.top{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;min-width:0}
+.video{padding:10px;display:flex;align-items:center;justify-content:center}
+.video video{width:100%;max-height:240px;border-radius:9px;display:block;object-fit:contain;background:#000}
+.qa{padding:18px 20px;display:flex;flex-direction:column;gap:12px;justify-content:center}
+.qa .tag{font:700 11px var(--f-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.qa .q{font-size:clamp(17px,1.8vw,24px);font-weight:700;letter-spacing:-.01em}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px;position:relative;transition:border-color .3s,background .3s}
+.opt b{font:700 13px var(--f-mono);width:24px;height:24px;border-radius:6px;background:#f1f3f6;display:grid;place-items:center;flex:none}
+.opt .marks{margin-left:auto;display:flex;gap:4px}
+.mark{font:700 11px var(--f-ui);border-radius:999px;padding:2px 8px;opacity:0;transform:scale(.8);transition:all .3s}
+.mark.on{opacity:1;transform:none}
+.mark.sc{background:var(--sc);color:#fff}.mark.paw{background:var(--paw);color:#fff}.mark.gt{background:var(--ink);color:#fff}
+.opt.gt-on{border-color:var(--ink);background:#fafafa}
+
+/* lanes */
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:16px;position:relative}
+.lane{border-radius:16px;border:1.5px solid;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.lane.sc{border-color:var(--sc-line);background:color-mix(in srgb,var(--sc-soft) 55%,var(--card))}
+.lane.paw{border-color:var(--paw-line);background:color-mix(in srgb,var(--paw-soft) 55%,var(--card))}
+.lane-h{display:flex;align-items:center;gap:10px}
+.lane-h h2{margin:0;font-size:clamp(17px,1.7vw,22px);font-weight:800;letter-spacing:-.02em}
+.lane.sc h2{color:var(--sc)}.lane.paw h2{color:var(--paw)}
+.lane-h h2 small{font-weight:600;color:var(--muted);font-size:.72em}
+.pill{margin-left:auto;font:700 12px var(--f-ui);border-radius:999px;padding:4px 10px;border:1px solid}
+.lane.sc .pill{color:var(--sc);border-color:var(--sc-line);background:var(--card)}
+.lane.paw .pill{color:var(--paw);border-color:var(--paw-line);background:var(--card)}
+.actors{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.actor{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.actor .ic{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:700 11px var(--f-mono)}
+.lane.sc .ic{background:var(--sc-soft);color:var(--sc)}.lane.paw .ic{background:var(--paw-soft);color:var(--paw)}
+.actor b{display:block;font-size:12.5px}.actor span{color:var(--muted);font-size:11px}
+
+/* trace viewport */
+.trace{height:470px;overflow:hidden;position:relative;border-radius:12px;background:var(--card);border:1px solid var(--line);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 100%)}
+.stack{position:absolute;left:0;right:0;top:0;padding:12px;display:flex;flex-direction:column;gap:10px;transition:transform .55s cubic-bezier(.2,.7,.2,1);will-change:transform}
+.item{display:none}.item.on{display:block;animation:pop .35s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.cell{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.cell-h{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:#fafbfc;font:600 11.5px var(--f-ui);color:var(--muted)}
+.dots{display:flex;gap:4px}.dots i{width:8px;height:8px;border-radius:50%;background:#f1a3a6;display:block}.dots i:nth-child(2){background:#f5cf7e}.dots i:nth-child(3){background:#9fd8b7}
+.cell-h .who{color:var(--ink);font-weight:700}
+.cell-h .t{margin-left:auto;font-family:var(--f-mono);font-weight:500}
+.say{padding:8px 10px 2px;font-size:12.5px;line-height:1.45;color:#2b3038}
+.say .lbl{font-weight:700;color:var(--ink)}
+pre.code{margin:0;padding:8px 10px;font:12px/1.5 var(--f-mono);white-space:pre-wrap;word-break:break-word;background:var(--code-bg);color:#1f2430}
+.out{border-top:1px dashed var(--line);padding:7px 10px;font:11.5px/1.5 var(--f-mono);white-space:pre-wrap;word-break:break-word}
+.out.err{background:#fff6f6;color:var(--err)}
+.out.ok{background:#f5fbf8;color:#165c40}
+.fb{padding:5px 10px 7px;font:11px/1.4 var(--f-mono);color:var(--muted);background:#fafbfc;border-top:1px solid var(--line)}
+.hl-bad{background:var(--hl-bad);color:var(--hl-bad-ink);border-radius:3px;padding:0 2px;box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--sc) 55%,transparent)}
+.hl-good{background:var(--hl-good);color:var(--hl-good-ink);border-radius:3px;padding:0 2px;box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--paw) 55%,transparent)}
+.dim{color:var(--faint)}
+.caret{display:inline-block;width:7px;height:13px;background:currentColor;vertical-align:-2px;margin-left:1px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.note{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.4;border-radius:9px;padding:7px 10px}
+.note.bad{background:var(--sc);color:#fff}
+.note.good{background:var(--paw);color:#fff}
+.note b{font-weight:800}
+.status{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;padding:2px 2px}
+.spin{width:10px;height:10px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--muted);animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* paw blocks */
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.blk{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);font-size:12px;min-width:0;transition:border-color .3s,background .3s}
+.blk .k{font:700 10.5px var(--f-ui);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);display:flex;gap:6px;align-items:center}
+.blk .v{font:600 12.5px/1.4 var(--f-mono);margin-top:4px;color:var(--ink);word-break:break-word}
+.blk.wait{border-style:dashed;background:transparent}.blk.wait .v{color:var(--faint)}
+.blk.live{border-color:var(--paw);background:var(--paw-soft)}
+.blk.done{border-color:var(--paw-line)}
+.pbar{height:5px;border-radius:3px;background:#eef0f3;margin-top:6px;overflow:hidden}.pbar i{display:block;height:100%;width:0;background:var(--paw)}
+.links{height:22px;position:relative}
+.links svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.links path{fill:none;stroke:var(--line);stroke-width:1.6;stroke-dasharray:4 4;transition:stroke .3s}
+.links.on path{stroke:var(--paw);stroke-dasharray:none}
+.drafts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px 10px}
+.dr{border:1px solid var(--line);border-radius:8px;padding:5px 6px;font:600 11px var(--f-mono);text-align:center;color:var(--muted)}
+.dr .pbar{margin:4px 0}
+.dr .ans{font-size:15px;font-weight:700;color:var(--faint)}
+.dr.fin.D .ans{color:var(--paw)}.dr.fin.A .ans{color:var(--sc)}
+
+/* context window */
+.ctx{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
+.ctx-h{display:flex;align-items:center;gap:8px;font:700 13px var(--f-ui)}
+.ctx-h .wall{margin-left:auto;font:700 13px var(--f-mono)}
+.brow{display:grid;grid-template-columns:96px 1fr 92px;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)}
+.brow .num{font:600 12px var(--f-mono);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+.track{height:14px;border-radius:4px;background:#f1f3f6;position:relative;overflow:hidden;display:flex}
+.track i{display:block;height:100%}
+.track .seg+.seg{box-shadow:inset 2px 0 0 var(--card)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:5px}.legend i{width:10px;height:10px;border-radius:3px;display:block}
+.foot{font-size:10.5px;color:var(--faint)}
+
+/* counters */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:12px}
+.tile .n{font:900 clamp(30px,3.4vw,46px)/1 var(--f-ui);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.lane.sc .tile .n{color:var(--sc)}.lane.paw .tile .n{color:var(--paw)}
+.tile .l{font-size:13px;font-weight:700}.tile .l small{display:block;font-weight:500;color:var(--muted);font-size:11px}
+
+.capture .controls{display:none}.capture .stack{transition:none}.capture .item.on{animation:none}.capture .caret,.capture .spin{animation:none}
+[hidden]{display:none!important}
+.busy{position:absolute;left:10px;right:10px;bottom:10px;z-index:3;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid var(--sc-line);box-shadow:0 4px 14px rgba(17,20,24,.08);font:600 12.5px var(--f-ui);color:var(--ink)}
+.busy .ring{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--sc-soft);border-top-color:var(--sc);animation:sp .8s linear infinite;flex:none}
+.busy .kind{font:700 10.5px var(--f-ui);letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:2px 8px;color:#fff}
+.busy .kind.prefill{background:var(--prefill)}.busy .kind.decode{background:var(--decode)}.busy .kind.tool{background:var(--tool)}.busy .kind.other{background:var(--faint)}
+.busy .el{margin-left:auto;font:600 12px var(--f-mono);color:var(--muted)}
+.busy .dots3::after{content:"";animation:d3 1.2s steps(4) infinite}
+@keyframes d3{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.lane.sc .stack{padding-bottom:60px}
+.stamp{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.5);backdrop-filter:blur(3.5px);-webkit-backdrop-filter:blur(3.5px);opacity:0;transform:scale(.96);transition:opacity .45s ease,transform .45s ease;pointer-events:none}
+.stamp.on{opacity:1;transform:none}
+#scStamp{bottom:100px;border-radius:12px 12px 0 0}#pawStamp{bottom:54px;border-radius:12px 12px 0 0;background:rgba(255,255,255,.42);backdrop-filter:none;-webkit-backdrop-filter:none}
+.stamp .big{font:900 clamp(34px,4.4vw,60px)/1 var(--f-ui);letter-spacing:-.03em;display:flex;align-items:center;gap:.25em}
+.stamp .big .mk{display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;color:#fff;font-size:.8em}
+.stamp.bad .big{color:var(--sc)}.stamp.bad .mk{background:var(--sc)}
+.stamp.good .big{color:var(--paw)}.stamp.good .mk{background:var(--paw)}
+.stamp .big,.stamp .sub{text-shadow:0 0 12px #fff,0 0 4px #fff}
+.stamp .sub{font:700 14px var(--f-ui);color:var(--ink);background:rgba(255,255,255,.85);border-radius:999px;padding:3px 12px}
+.errs{list-style:none;margin:8px 0 0;padding:14px 18px;display:flex;flex-direction:column;gap:9px;background:rgba(255,255,255,.92);border:1px solid var(--sc-line);border-radius:12px;box-shadow:0 6px 18px rgba(17,20,24,.08);width:min(96%,640px)}
+.errs li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:baseline;font-size:15px}
+.errs li.h{display:block;font:700 12.5px var(--f-ui);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.errs b{font:700 15.5px var(--f-mono);color:var(--sc)}
+.errs span{color:#4b5260;font-size:14px;min-width:0}
+.errs em{font:800 20px var(--f-ui);font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
+.scl-time{display:none}.timeonly .scl-time{display:inline}.timeonly .scl-all,.timeonly .ctx .foot{display:none}
+.timeonly .brow.tok{display:none}
+.timeonly .brow.tm{grid-template-columns:70px 1fr 96px;font-size:14px;font-weight:600;color:var(--ink)}
+.timeonly .brow.tm .track{height:34px;border-radius:7px}
+.timeonly .brow.tm .num{font-size:18px;font-weight:700}
+.timeonly .ctx .legend{font-size:12.5px}.timeonly .ctx .legend i{width:12px;height:12px}
+.capture .busy .ring,.capture .busy .dots3::after{animation:none}
+#vidimg{width:100%;max-height:240px;border-radius:9px;display:block;object-fit:contain;background:#000}
+@media (max-width:900px){.top,.lanes{grid-template-columns:1fr}.trace{height:420px}}
+@media (max-width:520px){.opts{grid-template-columns:1fr}.row3{grid-template-columns:1fr}.drafts{grid-template-columns:repeat(5,minmax(0,1fr))}.brow{grid-template-columns:70px 1fr 70px}}
+@media (prefers-reduced-motion:reduce){.stack{transition:none}.item.on{animation:none}.caret,.spin{animation:none}}
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+/* Project-page theme for the trace replay. Same tokens as style.css: one dark green accent for SpatialPaw,
+   neutral greys for the multi-turn agent, and the status red only where something failed. Loaded after the page's own CSS. */
+:root{
+  --bg:#FFFFFF; --grid:transparent; --card:#FFFFFF; --ink:#1D2733; --muted:#4A5868; --faint:#64748A; --line:#D3DFEB;
+  --sc:#4A5868; --sc-soft:#EEF2F7; --sc-line:#D3DFEB;
+  --paw:#3F6FA6; --paw-soft:#DCEAF6; --paw-line:#3F6FA6;
+  --blue:#3F6FA6;
+  --hl-bad:#F3DDD9; --hl-bad-ink:#8F3A2E; --hl-good:#DCEAF6; --hl-good-ink:#2B5383;
+  --prefill:#A9C6E3; --decode:#3F6FA6; --tool:#64748A; --other:#D3DFEB;
+  --code-bg:#FFFFFF; --err:#B04A3C; --ok:#2B5383;
+  --f-ui:"Manrope","Pretendard Variable",system-ui,sans-serif;
+}
+body{background:#FFFFFF !important;background-image:none !important}
+.wrap{padding-block:14px 16px;gap:14px}
+h1{display:none}
+.capture *{transition:none !important}
+.capture .caret,.capture .spin,.capture .ring{animation:none !important}
+
+/* type */
+.lane-h h2,.stamp .big,.tile .n,.errs em{font-family:"Manrope","Pretendard Variable",system-ui,sans-serif;font-weight:800;letter-spacing:-.01em}
+.lane-h h2 small{font-weight:600;color:#64748A}
+.lane.sc h2{color:#1D2733}
+.lane.paw h2{color:#3F6FA6}
+.qa .tag{color:#64748A}
+
+/* surfaces: soft borders and radii, no heavy outlines */
+.box,.lane{border:1px solid #D3DFEB;border-radius:14px}
+.lane.sc{background:#F5F8FB}
+.lane.paw{background:#F1F6FB;border-color:#3F6FA6}
+.cell,.tile,.actor,.ctx,.blk,.trace,.busy,.errs,.opt,.dr{border:1px solid #D3DFEB}
+.blk.wait{border-style:dashed;border-color:#B5C3D2}
+.blk.live{border-color:#3F6FA6;background:#DCEAF6}
+.blk.done{border-color:#D3DFEB}
+.cell-h{background:#F1F6FB;border-bottom:1px solid #D3DFEB}
+.pill,.lane.sc .pill{border:1px solid #D3DFEB;background:#FFFFFF;color:#4A5868}
+.lane.paw .pill{border:1px solid #3F6FA6;background:#DCEAF6;color:#2B5383}
+.lane.sc .ic{background:#EEF2F7;color:#4A5868}
+.lane.paw .ic{background:#DCEAF6;color:#2B5383}
+.opt b{background:#DCEAF6;color:#2B5383}
+.opt.gt-on{background:#F1F6FB;border-color:#3F6FA6}
+.mark.sc{background:#F3DDD9;color:#8F3A2E}
+.mark.paw{background:#3F6FA6;color:#FFFFFF}
+.mark.gt{background:#1D2733;color:#FFFFFF}
+
+/* trace cells */
+.out.err{background:#FAEEEB;color:#B04A3C}
+.out.ok{background:#DCEAF6;color:#2B5383}
+.fb{background:#F4F8FC}
+.note.bad{background:#F3DDD9;color:#8F3A2E;border:1px solid #E5C2BB}
+.note.good{background:#DCEAF6;color:#2B5383;border:1px solid #3F6FA6}
+.simg{background:#F4F8FC}
+.simg .cap .truth{background:#DCEAF6;color:#2B5383}
+.pbar i{background:#3F6FA6}
+.links.on path{stroke:#3F6FA6}
+.dr.fin.D .ans,.dr.fin.ok .ans{color:#3F6FA6}
+.dr.fin.A .ans,.dr.fin.no .ans{color:#B04A3C}
+
+/* stamps, counters, status */
+.stamp.bad .big{color:#B04A3C}
+.stamp.bad .mk{background:#B04A3C;color:#FFFFFF}
+.stamp.good .big{color:#3F6FA6}
+.stamp.good .mk{background:#3F6FA6;color:#FFFFFF}
+.errs b{color:#B04A3C}
+.lane.sc .tile .n{color:#4A5868}
+.lane.paw .tile .n{color:#3F6FA6}
+.busy .ring{border-color:#D3DFEB;border-top-color:#3F6FA6}
+.busy .kind{color:#1D2733}
+.busy .kind.prefill{background:#A9C6E3}
+.busy .kind.decode{background:#3F6FA6;color:#FFFFFF}
+.busy .kind.tool{background:#64748A;color:#FFFFFF}
+.busy .kind.other{background:#D3DFEB}
+.track{background:#EEF2F7}
+.video video,#vidimg{border-radius:10px}
+
+/* drop secondary rows, keep the trace, the bars and the counters */
+.actors{display:none}
+.scl-time{display:none !important}
+.ctx .foot{display:none}
+#pawStamp{background:rgba(255,255,255,.86)}
+/* Wide layout for the talk slides (1720 px wide, about 836 px high, shown 1:1 on the slide): the clip and the question become a
+   thin strip on top, the two lanes fill the width, and all trace text is larger. Loaded after cat_theme.css. */
+.wrap{max-width:none;padding:12px 14px 12px;gap:12px}
+.top{grid-template-columns:270px 1fr;gap:12px}
+.video{padding:6px}
+.video video,#vidimg{max-height:132px;width:100%}
+.qa{padding:10px 20px;gap:8px}
+.qa .tag{font-size:13px}
+.qa .q{font-size:27px}
+.opts{grid-template-columns:repeat(4,1fr);gap:10px}
+.opt{font-size:19px;padding:7px 12px}
+.opt b{width:28px;height:28px;font-size:15px}
+.mark{font-size:13px}
+.lanes{grid-template-columns:1.32fr 1fr;gap:14px}
+.lane{display:grid;grid-template-columns:1fr 250px;grid-template-areas:"h h" "t t" "c s";gap:10px;padding:12px}
+.lane-h{grid-area:h}
+.trace{grid-area:t}
+.ctx{grid-area:c}
+.tiles{grid-area:s;grid-template-columns:1fr;gap:8px}
+.lane-h h2{font-size:34px}
+.pill{font-size:15px}
+.cell-h{font-size:16px;padding:7px 12px}
+.say{font-size:19px;line-height:1.4;padding:10px 12px 4px}
+pre.code{font-size:18px;line-height:1.45;padding:10px 12px}
+.out{font-size:17px;line-height:1.45;padding:9px 12px}
+.fb{font-size:15px;padding:6px 12px 8px}
+.note{font-size:18px;padding:9px 12px}
+.status{font-size:17px}
+.blk{font-size:16px;padding:10px 12px}
+.blk .k{font-size:14px}
+.blk .v{font-size:18px}
+.dr{font-size:15px}
+.dr .ans{font-size:24px}
+.busy{font-size:18px;padding:10px 14px}
+.busy .kind{font-size:14px}
+.busy .el{font-size:16px}
+.stamp .sub{font-size:19px}
+.errs{width:min(96%,900px)}
+.errs li{font-size:19px}
+.errs b{font-size:20px}
+.errs span{font-size:18px}
+.errs em{font-size:26px}
+.ctx{padding:8px 12px;gap:6px}
+.ctx-h{font-size:16px}
+.ctx-h .wall{font-size:16px}
+.brow{font-size:15px;grid-template-columns:120px 1fr 110px}
+.brow .num{font-size:15px}
+.track{height:16px}
+.legend{font-size:13px}
+.scl-all{display:none}
+.tile{padding:8px 14px}
+.tile .n{font-size:44px}
+.tile .l{font-size:16px}
+.tile .l small{font-size:13px}
+.simg img{height:300px}
+.simg.row img{height:120px}
+.simg .cap{font-size:16px}
+.simg .cap b{font-size:17px}
+.pfoot{font-size:14px}
+.scl-all{display:none !important}
+#scStamp{bottom:0}
+.errs{gap:5px;padding:10px 16px;margin-top:4px}
+.errs li.h{display:none}
+.stamp .big{font-size:48px}
+
+/* ---- embedded in the project page: live replay with traces the reader can scroll ---- */
+html,body{margin:0;overflow:hidden}
+.controls{display:none}
+.trace{height:440px;-webkit-mask-image:none;mask-image:none}
+.tscroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#B5C3D2 transparent}
+.tscroll:not(.free){-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 100%)}
+.stack{position:static;transform:none !important;transition:none}
+.stamp{pointer-events:none}
+.trace.free .stamp{opacity:0 !important}
+.trace.free .busy{opacity:.35}
+.resume{position:absolute;right:14px;top:12px;z-index:6;font:600 15px var(--f-ui);color:#FFFFFF;background:#3F6FA6;border:0;border-radius:999px;padding:7px 16px;cursor:pointer}
+.resume:focus-visible{outline:3px solid #3F6FA6;outline-offset:2px}
+.hint{position:absolute;right:14px;top:12px;z-index:5;font:600 13px var(--f-ui);color:#64748A;background:rgba(255,255,255,.92);border:1px solid #D3DFEB;border-radius:999px;padding:4px 12px;pointer-events:none}
+.trace.free .hint{display:none}
+.readcue{margin-top:12px;font:700 19px var(--f-ui);color:#FFFFFF;background:#1D2733;border:0;border-radius:12px;padding:9px 22px;cursor:pointer;pointer-events:none}
+.stamp.on .readcue{pointer-events:auto}
+.readcue:focus-visible{outline:3px solid #3F6FA6;outline-offset:3px}
+@media (max-width:860px){
+  .top{grid-template-columns:1fr}.opts{grid-template-columns:1fr 1fr}
+  .lanes{grid-template-columns:1fr}.lane{grid-template-columns:1fr;grid-template-areas:"h" "t" "c" "s"}.tiles{grid-template-columns:1fr 1fr}
+  .qa .q{font-size:22px}.say{font-size:16px}pre.code{font-size:14px}.out{font-size:14px}.errs li,.errs span{font-size:15px}
+}
+</style>
+<div class="wrap">
+  <h1>Multi-step Agent<span class="vs">vs</span><span class="paw">SpatialPaw</span></h1>
+  <div class="controls" role="group" aria-label="Playback">
+    <button id="btnPlay" type="button">Pause</button>
+    <button id="btnRestart" type="button">Restart</button>
+    <span>Speed</span>
+    <button type="button" data-speed="1" aria-pressed="false">1×</button>
+    <button type="button" data-speed="2" aria-pressed="true">2×</button>
+    <button type="button" data-speed="4" aria-pressed="false">4×</button>
+    <span>Bars</span>
+    <button type="button" data-bars="all" aria-pressed="true">Time + tokens</button>
+    <button type="button" data-bars="time" aria-pressed="false">Time only</button>
+    <span class="clock" id="clock">0.0 s</span>
+  </div>
+
+  <section class="top">
+    <div class="box video"><video id="vid" muted loop playsinline autoplay src="clip.mp4"></video><img id="vidimg" alt="" hidden></div>
+    <div class="box qa">
+      <div class="tag">VLM4D · synthetic · Qwen3.5-4B</div>
+      <div class="q">What direction is the ambulance moving towards?</div>
+      <div class="opts" id="opts">
+        <div class="opt" data-o="A"><b>A</b>right<span class="marks"><span class="mark sc">SpatialClaw</span></span></div>
+        <div class="opt" data-o="B"><b>B</b>not moving<span class="marks"></span></div>
+        <div class="opt" data-o="C"><b>C</b>no ambulance there<span class="marks"></span></div>
+        <div class="opt" data-o="D"><b>D</b>left<span class="marks"><span class="mark paw">SpatialPaw</span><span class="mark gt">GT</span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lanes">
+    <!-- LEFT -->
+    <div class="lane sc">
+      <div class="lane-h"><h2>Multi-step Agent <small>(SpatialClaw)</small></h2><span class="pill">one code cell per turn</span></div>
+      <div class="actors">
+        <div class="actor"><span class="ic">VLM</span><div><b>Model</b><span>Qwen3.5-4B, writes code</span></div></div>
+        <div class="actor"><span class="ic">&gt;_</span><div><b>Tools</b><span>Jupyter · Reconstruct · SAM3</span></div></div>
+      </div>
+      <div class="trace"><div class="tscroll" tabindex="0" aria-label="SpatialClaw trace, scroll to read"><div class="stack" id="scStack"></div></div><span class="hint">scroll to read</span><button class="resume" type="button" hidden>Resume &#9654;</button><div class="busy" id="scBusy" hidden><span class="ring"></span><span class="kind" id="scBusyK"></span><span id="scBusyT"></span><span class="el" id="scBusyE"></span></div><div class="stamp bad" id="scStamp"><div class="big">Answer: A <span class="mk">✗</span></div><div class="sub">right · ground truth D (left) · 17 turns · 53.1 s</div>
+<ul class="errs"><li class="h">What went wrong</li>
+<li><b>ValueError</b><span>Reconstruct frame limit ×4 · SAM3 given images as prompts ×4</span><em>×8</em></li>
+<li><b>TypeError</b><span>list used as an index ×2 · wrong SAM3 keyword ×2</span><em>×4</em></li>
+<li><b>Repeated failing call</b><span>same code, same error as the turn before</span><em>×4</em></li>
+<li><b>Perception error</b><span>3-pixel 2D shift read as "right"</span><em>×1</em></li>
+<li><b>Skipped plan step</b><span>planned 3D check; recon never used</span><em>×1</em></li></ul></div></div>
+      <div class="ctx" id="scCtx"></div>
+      <div class="tiles">
+        <div class="tile"><span class="n" id="scSteps">0</span><span class="l"># Steps<small>VLM turns</small></span></div>
+        <div class="tile"><span class="n" id="scTools">0</span><span class="l"># Tool calls<small><span id="scErr">0</span> cells raised errors</small></span></div>
+      </div>
+    </div>
+    <!-- RIGHT -->
+    <div class="lane paw">
+      <div class="lane-h"><h2>SpatialPaw</h2><span class="pill">one TextGraph, one answer pass</span></div>
+      <div class="actors">
+        <div class="actor"><span class="ic">VLM</span><div><b>Model</b><span>Qwen3.5-4B, selects &amp; answers</span></div></div>
+        <div class="actor"><span class="ic">3D</span><div><b>Perception</b><span>DA3 · SAM3 → TextGraph</span></div></div>
+      </div>
+      <div class="trace"><div class="tscroll" tabindex="0" aria-label="SpatialPaw trace, scroll to read"><div class="stack" id="pawStack"></div></div><span class="hint">scroll to read</span><button class="resume" type="button" hidden>Resume &#9654;</button><div class="stamp good" id="pawStamp"><div class="big">Answer: D <span class="mk">✓</span></div><div class="sub">left · majority vote of 5 · 2 VLM calls · 19.2 s</div><button class="readcue" type="button">Scroll to read</button></div></div>
+      <div class="ctx" id="pawCtx"></div>
+      <div class="tiles">
+        <div class="tile"><span class="n" id="pawSteps">0</span><span class="l"># Steps<small>VLM calls</small></span></div>
+        <div class="tile"><span class="n" id="pawTools">0</span><span class="l"># Tool calls<small>DA3 ×1, SAM3 ×3</small></span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* ---------- real timings (s from session start), Qwen3.5-4B, one B200, isolated runs, 2026-11-20 ---------- */
+const TMAX = 55;              // shared time axis
+const IN_MAX = 400000, OUT_MAX = 8000;
+const DEC_RATE = 470;         // tokens/s used only to split each VLM call into prefill vs decode (estimate)
+
+// SpatialClaw per-call windows [llm start, llm end, exec seconds, exec end]; tokens split from session totals (398,416 in / 7,548 out)
+const SC_CALLS = [
+  // plan call
+  {ls:6.67, le:10.37, et:0, xe:10.37, pin:17598, pout:1267, plan:true},
+  {ls:10.37,le:11.92,et:0.27,xe:12.19,pin:18813,pout:566, tools:1},
+  {ls:12.20,le:13.06,et:0.02,xe:13.09,pin:19278,pout:324, tools:1},
+  {ls:13.11,le:13.71,et:0.02,xe:13.73,pin:19749,pout:184, tools:1},
+  {ls:13.74,le:14.31,et:0.03,xe:14.35,pin:20069,pout:189, tools:1},
+  {ls:14.36,le:14.86,et:0.03,xe:14.90,pin:20511,pout:156, tools:1},
+  {ls:14.91,le:15.30,et:0.04,xe:15.34,pin:21051,pout:107, tools:1},
+  {ls:16.21,le:17.01,et:7.18,xe:24.19,pin:21481,pout:308, tools:1},
+  {ls:24.20,le:25.05,et:0.99,xe:26.05,pin:21830,pout:314, tools:1},
+  {ls:26.06,le:26.99,et:0.05,xe:27.04,pin:22228,pout:399, tools:2},
+  {ls:27.06,le:27.53,et:0.03,xe:27.57,pin:22678,pout:151, tools:1},
+  {ls:27.74,le:29.09,et:0.02,xe:29.11,pin:23139,pout:618, tools:1},
+  {ls:29.12,le:29.86,et:0.03,xe:29.89,pin:23431,pout:314, tools:1},
+  {ls:29.90,le:30.53,et:0.02,xe:30.55,pin:23833,pout:256, tools:1},
+  {ls:30.58,le:30.97,et:0.04,xe:31.01,pin:24112,pout:114, tools:1},
+  {ls:31.02,le:33.90,et:16.01,xe:49.91,pin:24508,pout:1267,tools:3},
+  {ls:49.93,le:51.63,et:0.50,xe:52.29,pin:26580,pout:761, tools:2},
+  {ls:52.31,le:53.11,et:0.01,xe:53.12,pin:27527,pout:253, tools:0},
+];
+SC_CALLS.forEach(c=>{ const d=c.le-c.ls; const dec=Math.min(d*0.85,c.pout/DEC_RATE); c.pf=c.ls+(d-dec); });
+const SC_END = 53.12;
+
+// SpatialPaw (timeline.json): selector 5.21–5.60, DA3 1.37–7.21, SAM3 5.60–12.73, TextGraph 13.06–14.07, answer (n=5) 16.26–19.24
+const PAW = {sel:[5.21,5.60], selPf:5.45, da3:[1.37,7.21], sam:[5.60,12.73], tg:[13.06,14.07], ans:[16.26,19.24], ansPf:16.44, end:19.24,
+  ansIn:10560, ansOut:4540, drafts:[{f:2.36,a:"D"},{f:2.94,a:"A"},{f:2.63,a:"D"},{f:1.42,a:"D"},{f:1.10,a:"D"}]};
+
+/* ---------- tiny typed-text engine ---------- */
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+// segs: string with markers [[bad:...]] [[good:...]] [[dim:...]]
+function parseSegs(src){
+  const out=[]; const re=/\[\[(bad|good|dim):([\s\S]*?)\]\]/g; let m,last=0;
+  while((m=re.exec(src))){ if(m.index>last) out.push({t:src.slice(last,m.index)}); out.push({t:m[2],c:m[1]}); last=re.lastIndex; }
+  if(last<src.length) out.push({t:src.slice(last)}); return out;
+}
+const CLS={bad:"hl-bad",good:"hl-good",dim:"dim"};
+const typers=[];
+function typed(el,src,t0,t1){ const segs=parseSegs(src); const total=segs.reduce((a,s)=>a+s.t.length,0); const o={el,segs,total,t0,t1,n:-1}; typers.push(o); return o; }
+function renderTyper(o,t){
+  let f = o.t1<=o.t0 ? (t>=o.t0?1:0) : Math.max(0,Math.min(1,(t-o.t0)/(o.t1-o.t0)));
+  const n=Math.round(f*o.total); if(n===o.n) return; o.n=n;
+  let left=n, html="";
+  for(const s of o.segs){ if(left<=0) break; const piece=s.t.slice(0,left); left-=piece.length; html+= s.c?`<span class="${CLS[s.c]}">${esc(piece)}</span>`:esc(piece); }
+  if(n>0 && n<o.total) html+='<span class="caret"></span>';
+  o.el.innerHTML=html;
+}
+
+/* ---------- stacks ---------- */
+const items=[]; // {el, t}
+function item(stack,t,html){ const d=document.createElement("div"); d.className="item"; d.innerHTML=html; stack.appendChild(d); items.push({el:d,t,stack}); return d; }
+const $=(s,r=document)=>r.querySelector(s);
+
+/* ===== LEFT: SpatialClaw trace (condensed from trace.jsonl; code and errors verbatim, long parts cut) ===== */
+const scStack=$("#scStack");
+item(scStack,0,`<div class="status"><span class="spin"></span>Starting Jupyter kernel and tool clients…</div>`);
+{
+  const d=item(scStack,6.67,`<div class="cell"><div class="cell-h"><span class="dots"><i></i><i></i><i></i></span><span class="who">Plan</span><span class="t">6.7 s</span></div><div class="say"></div></div>`);
+  typed($(".say",d),"Information needs:\n1. Track the ambulance across frames.\n2. 2D: change in pixel x between frames.\n3. [[good:3D velocity confirmation: use tools.Reconstruct to get 3D centroids and extrinsics … to distinguish actual movement from perspective effects.]]\n6. Decide: Δx > 0 → A (right), Δx < 0 → D (left).",7.4,10.37);
+}
+// step definitions: say, code, out (err|ok), fb, note
+const STEPS=[
+ {say:"Purpose: Reconstruct the 3D scene geometry from the input images.",
+  code:"recon = tools.Reconstruct.Reconstruct(InputImages)",
+  err:"ValueError: Reconstruct accepts at most 64 frames, got 121. Subsample first, e.g.:\n  [[good:recon = tools.Reconstruct.Reconstruct(InputImages[::2])]]"},
+ {say:"Reasoning: I will use every other frame … 32 frames.",
+  code:"selected_indices = list(range(0, 64, 2))\nrecon = tools.Reconstruct.Reconstruct([[bad:InputImages[selected_indices]]])",
+  err:"TypeError: list indices must be integers or slices, not list",
+  note:"Ignores the fix the error message gave"},
+ {say:"Reasoning: Since selected_indices is already defined, I can now use it directly.",
+  code:"recon = tools.Reconstruct.Reconstruct([[bad:InputImages[selected_indices]]])",
+  err:"[[bad:TypeError: list indices must be integers or slices, not list]]",
+  note:"Same call, same error"},
+ {say:"Reasoning: The tool expects a list of absolute frame indices.",
+  code:"recon = tools.Reconstruct.Reconstruct(InputImages, frame_indices=selected_indices)",
+  err:"ValueError: Reconstruct accepts at most 64 frames, got 121."},
+ {say:"Reasoning: [errored — condensed]",
+  code:"frame_indices = list(range(0, 64, 2))\nrecon = tools.Reconstruct.Reconstruct(InputImages, frame_indices=frame_indices)",
+  err:"[[bad:ValueError: Reconstruct accepts at most 64 frames, got 121.]]"},
+ {say:"Reasoning: [errored — condensed]",
+  code:"recon = tools.Reconstruct.Reconstruct(InputImages, frame_indices=frame_indices)  # <-- ERROR",
+  err:"[[bad:ValueError: Reconstruct accepts at most 64 frames, got 121.]]",
+  note:"5 failed attempts at one Reconstruct call"},
+ {say:"Reasoning: Let's try passing the subset of images directly.",
+  code:"selected_images = [InputImages[i] for i in frame_indices]\nrecon = tools.Reconstruct.Reconstruct(selected_images)",
+  ok:"recon: Reconstruction, frames=[0..62] (32 frames)   [7.18 s]"},
+ {say:"Purpose: Segment the ambulance from the first frame.",
+  code:'seg = tools.SAM3.segment_image_by_text(first_frame_img, "ambulance")',
+  ok:"Segmentation successful. Objects: 1\nFirst frame mask area: 22435 pixels"},
+ {say:"Purpose: Segment the ambulance across all 32 reconstructed frames.",
+  code:'seg = tools.SAM3.segment_video_by_text(selected_images, labels=["ambulance"], prompt_frame_idx=0)',
+  err:"ValueError: `prompts[0]` must be a non-empty string, got FrameImage(frame_index=0, size=(765, 425))."},
+ {say:"Reasoning: [errored — condensed]",
+  code:'seg = tools.SAM3.segment_video_by_text(selected_images, labels=["ambulance"], prompt_frame_idx=0)  # <-- ERROR',
+  err:"[[bad:ValueError: `prompts[0]` must be a non-empty string, got FrameImage(…)]]",
+  note:"Same call, same error"},
+ {say:"Reasoning: … [[bad:This is contradictory unless the internal logic is flawed or I'm misreading the docs.]]",
+  code:'seg = tools.SAM3.segment_video_by_text(selected_images, labels=["ambulance"], prompts=["ambulance"], prompt_frame_idx=0)',
+  err:"TypeError: segment_video_by_text() got multiple values for argument 'prompts'"},
+ {say:"Reasoning: Let's try passing the list of images directly as the first argument.",
+  code:'seg = tools.SAM3.segment_video_by_text(selected_images, labels=["ambulance"])',
+  err:"[[bad:ValueError: `prompts[0]` must be a non-empty string, got FrameImage(…)]]"},
+ {say:"Reasoning: I will try calling it with prompts … and images ….",
+  code:'seg = tools.SAM3.segment_video_by_text(prompts=["ambulance"], images=selected_images, labels=["ambulance"])',
+  err:"TypeError: segment_video_by_text() got an unexpected keyword argument 'images'"},
+ {say:"Reasoning: [errored — condensed]",
+  code:'seg = tools.SAM3.segment_video_by_text(selected_images, labels=["ambulance"])  # <-- ERROR',
+  err:"[[bad:ValueError: `prompts[0]` must be a non-empty string, got FrameImage(…)]]",
+  note:"6 failed attempts at one SAM3 call"},
+ {say:"Reasoning: … I will [[bad:segment each frame individually]] … and [[bad:determine direction based on horizontal displacement]].",
+  code:'for i, img in enumerate(selected_images):\n    seg = tools.SAM3.segment_image_by_text(img, "ambulance")\n    centroids.append(tools.Mask.centroid(mask))   # 2D pixels\ndx = xs[-1] - xs[0]',
+  ok:"Frame 0: Centroid (415.0, 244.0)\nFrame 12: Centroid (422.0, 242.0)\n[[dim:Frame 24: Centroid (429.0, 239.0)]]\nFrame 31: Centroid (418.0, 238.0)\nTotal displacement: [[bad:Delta X = 3.0]]\nDirection: Not moving (laterally)   [16.01 s]",
+  note:"Skips the planned 3D check; recon is never used"},
+ {say:"Reasoning: … it starts at X=415 and ends at X=418. This is a positive change (+3 pixels). [[bad:In image coordinates, an increase in X means movement to the right.]]",
+  code:'annotated_start = tools.Draw.draw_bbox(img_start, [(415, 244, 420, 250)])\nprint("Conclusion: ...")',
+  ok:"Start X: 415.0   End X: 418.0   Delta X: 3.0 pixels\n[[bad:Conclusion: The ambulance is moving towards the RIGHT.]]",
+  note:"Reads a 3-pixel 2D shift as the motion direction"},
+ {say:"Reasoning: … there is a clear positive X displacement … The only valid option … is \"right\".",
+  code:'ReturnAnswer("A")',
+  ok:"[ReturnAnswer] Answer submitted: A"},
+];
+STEPS.forEach((s,i)=>{
+  const c=SC_CALLS[i+1];
+  const d=item(scStack,c.ls,`<div class="cell"><div class="cell-h"><span class="dots"><i></i><i></i><i></i></span><span class="who">Turn ${i+1}</span><span>VLM → code cell</span><span class="t">${c.ls.toFixed(1)} s</span></div><div class="say"></div><pre class="code"></pre></div>`);
+  const dec0=c.pf, dec1=c.le, mid=dec0+(dec1-dec0)*0.4;
+  typed($(".say",d),s.say,dec0,mid);
+  typed($(".code",d),s.code,mid,dec1);
+  const r=item(scStack,c.xe,`<div class="cell"><div class="out ${s.err?"err":"ok"}"></div><div class="fb">=== Step ${i} Execution Feedback === ${s.err?"[ERROR] All variables from this step have been rolled back.":"[SUCCESS]"}</div></div>`);
+  typed($(".out",r),s.err||s.ok,c.xe,c.xe+0.25);
+  if(s.note) item(scStack,c.xe+0.05,`<div class="note bad">⚠ <span><b>${esc(s.note)}</b></span></div>`);
+});
+item(scStack,SC_END,`<div class="note bad">✗ <span><b>Answer A (right)</b> after 17 turns and 53.1 s. Ground truth: D (left).</span></div>`);
+
+/* ===== RIGHT: SpatialPaw trace ===== */
+const pawStack=$("#pawStack");
+item(pawStack,0,`<div class="status"><span class="spin"></span>Loading 32 frames…</div>`);
+{
+  const d=item(pawStack,0.5,`<div class="cell"><div class="cell-h"><span class="dots"><i></i><i></i><i></i></span><span class="who">Selector</span><span>VLM, one call</span><span class="t">0.5 s</span></div><div class="say"></div><pre class="code"></pre></div>`);
+  typed($(".say",d),"Q: What direction is the ambulance moving towards?  → select objects, keyframes and the reference view.",0.6,2.0);
+  typed($(".code",d),'objects   = ["ambulance", "road"]\nkeyframes = [0, 1, 2, 3]\nreference = camera @ frame 0',PAW.selPf,PAW.sel[1]);
+}
+const ret=item(pawStack,0.5,`<div class="row3">
+  <div class="blk wait" id="bObj"><div class="k">Objects</div><div class="v">waiting…</div></div>
+  <div class="blk wait" id="bKey"><div class="k">Keyframes</div><div class="v">waiting…</div></div>
+  <div class="blk wait" id="bRef"><div class="k">Reference view</div><div class="v">waiting…</div></div></div>`);
+const lk1=item(pawStack,0.5,`<div class="links" id="lk1"><svg viewBox="0 0 300 22" preserveAspectRatio="none"><path d="M50 0 C50 12, 75 10, 75 22"/><path d="M150 0 C150 12, 80 10, 75 22"/></svg></div>`);
+const tools=item(pawStack,0.5,`<div class="row2">
+  <div class="blk wait" id="bSam"><div class="k">SAM3 · detect + track</div><div class="v">waiting for selection</div><div class="pbar"><i></i></div></div>
+  <div class="blk wait" id="bDa3"><div class="k">DA3 · depth + camera poses</div><div class="v">queued</div><div class="pbar"><i></i></div></div></div>`);
+item(pawStack,PAW.tg[0]-0.3,`<div class="links on"><svg viewBox="0 0 300 22" preserveAspectRatio="none"><path d="M75 0 C75 12, 150 10, 150 22"/><path d="M225 0 C225 12, 150 10, 150 22"/></svg></div>`);
+{
+  const d=item(pawStack,PAW.tg[0],`<div class="cell"><div class="cell-h"><span class="dots"><i></i><i></i><i></i></span><span class="who">TextGraph</span><span>deterministic · in the reference view</span><span class="t">13.1 s</span></div><pre class="code"></pre></div>`);
+  typed($(".code",d),
+"[Text graph] meters, fixed frame: +x = right, +y = up, -z = forward\n[Reference] camera @ frame 0 (t=0.00s)\n[Objects] ambulance#1, road#1\n[Frame 0 | t=0.00s]\n  ambulance#1 : pos ([[good:0.55]], -0.55, -18.60)  bearing [[good:2° right]]\n[f8  t=1.25s] ambulance#1 ([[good:0.2]], -0.5, -16.4) 1°R\n[f16 t=2.50s] ambulance#1 ([[good:-0.4]], -0.3, -13.7) 2°L\n[f24 t=3.75s] ambulance#1 ([[good:-1.0]], -0.1, -11.0) 5°L\n[Frame 31 | t=4.88s]\n  ambulance#1 : pos ([[good:-1.41]], -0.07, -8.37)  bearing [[good:10° left]]\n                velocity ([[good:-0.54]], 0.11, 2.74) m/s",PAW.tg[0],PAW.tg[1]);
+}
+item(pawStack,PAW.tg[1]+0.05,`<div class="status"><span class="spin"></span>Building the answer prompt: frames + TextGraph</div>`);
+{
+  const d=item(pawStack,PAW.ans[0],`<div class="cell"><div class="cell-h"><span class="dots"><i></i><i></i><i></i></span><span class="who">Answer</span><span>VLM, 5 answers in one request</span><span class="t">16.3 s</span></div>
+   <div class="drafts">${PAW.drafts.map((x,i)=>`<div class="dr" data-i="${i}"><div>#${i+1}</div><div class="pbar"><i></i></div><div class="ans">·</div></div>`).join("")}</div><div class="say"></div></div>`);
+  typed($(".say",d),"The ambulance's position has changed from ([[good:0.55]], -0.55, -18.60) to ([[good:-1.41]], -0.07, -8.37) … [[good:significant movement along the negative x-axis (leftward)]].\nThe bearing changes from [[good:2° right to 10° left]], confirming a shift … toward the left.\nThe best fit … is [[good:D. left]].",PAW.ansPf,PAW.ans[1]);
+}
+item(pawStack,PAW.end,`<div class="note good">✓ <span><b>Answer D (left)</b> by majority vote (D ×4, A ×1) in 19.2 s.</span></div>`);
+
+/* ---------- context-window panels ---------- */
+function ctxHTML(id){ return `<div class="ctx-h">Context window <span class="wall" id="${id}Wall">0.0 s</span></div>
+ <div class="brow tm"><span>Time</span><div class="track" id="${id}Time"><i class="seg" style="background:var(--prefill)"></i><i class="seg" style="background:var(--decode)"></i><i class="seg" style="background:var(--tool)"></i><i class="seg" style="background:var(--other)"></i></div><span class="num" id="${id}TimeN">0.0 s</span></div>
+ <div class="brow tok"><span>Input tokens</span><div class="track"><i id="${id}In" style="background:var(--prefill)"></i></div><span class="num" id="${id}InN">0</span></div>
+ <div class="brow tok"><span>Output tokens</span><div class="track"><i id="${id}Out" style="background:var(--decode)"></i></div><span class="num" id="${id}OutN">0</span></div>
+ <div class="legend"><span><i style="background:var(--prefill)"></i>prefill</span><span><i style="background:var(--decode)"></i>decode</span><span><i style="background:var(--tool)"></i>tool</span><span><i style="background:var(--other)"></i>other</span><span class="scl-all">· bars share one scale (0–${TMAX} s, ${IN_MAX/1000}k, ${OUT_MAX/1000}k)</span><span class="scl-time">· both sides on one scale (0–${TMAX} s)</span></div>`; }
+$("#scCtx").innerHTML=ctxHTML("sc");
+$("#pawCtx").innerHTML=ctxHTML("paw")+`<div class="foot">Selector call tokens are not logged in this run; input/output count the answer request.</div>`;
+
+// wall-clock intervals by category (priority decode > prefill > tool > other)
+function build(intervals,end){ // intervals: [s,e,cat]
+  const pts=new Set([0,end]); intervals.forEach(([s,e])=>{pts.add(s);pts.add(e);});
+  const xs=[...pts].filter(x=>x>=0&&x<=end).sort((a,b)=>a-b); const pr={decode:3,prefill:2,tool:1};
+  const segs=[]; for(let i=0;i<xs.length-1;i++){ const a=xs[i],b=xs[i+1],m=(a+b)/2; let cat="other",p=0;
+    intervals.forEach(([s,e,c])=>{ if(m>=s&&m<e&&pr[c]>p){p=pr[c];cat=c;} }); segs.push([a,b,cat]); } return segs; }
+const scInt=[]; SC_CALLS.forEach(c=>{ scInt.push([c.ls,c.pf,"prefill"],[c.pf,c.le,"decode"]); if(c.et>0) scInt.push([c.xe-c.et,c.xe,"tool"]); });
+const SC_SEGS=build(scInt,SC_END);
+const PAW_SEGS=build([[PAW.sel[0],PAW.selPf,"prefill"],[PAW.selPf,PAW.sel[1],"decode"],PAW.da3.concat("tool"),PAW.sam.concat("tool"),PAW.tg.concat("tool"),[PAW.ans[0],PAW.ansPf,"prefill"],[PAW.ansPf,PAW.ans[1],"decode"]],PAW.end);
+function acc(segs,t){ const r={prefill:0,decode:0,tool:0,other:0}; for(const [a,b,c] of segs){ if(t<=a) break; r[c]+=Math.min(t,b)-a; } return r; }
+function scTokens(t){ let i=0,o=0; for(const c of SC_CALLS){ if(t>=c.pf) i+=c.pin; else if(t>c.ls) i+=c.pin*(t-c.ls)/(c.pf-c.ls); if(t>=c.le) o+=c.pout; else if(t>c.pf) o+=c.pout*(t-c.pf)/(c.le-c.pf); } return [i,o]; }
+function pawTokens(t){ let i=0,o=0; if(t>=PAW.ansPf) i=PAW.ansIn; else if(t>PAW.ans[0]) i=PAW.ansIn*(t-PAW.ans[0])/(PAW.ansPf-PAW.ans[0]);
+  if(t>=PAW.ans[1]) o=PAW.ansOut; else if(t>PAW.ansPf) o=PAW.ansOut*(t-PAW.ansPf)/(PAW.ans[1]-PAW.ansPf); return [i,o]; }
+const fmt=n=>Math.round(n).toLocaleString("en-US");
+function drawCtx(id,segs,tok,t,end){
+  const tt=Math.min(t,end), a=acc(segs,tt), bars=$("#"+id+"Time").children; ["prefill","decode","tool","other"].forEach((k,j)=>bars[j].style.width=(a[k]/TMAX*100)+"%");
+  $("#"+id+"TimeN").textContent=tt.toFixed(1)+" s"; $("#"+id+"Wall").textContent=(t>=end?"done · ":"")+tt.toFixed(1)+" s";
+  const [i,o]=tok(tt); $("#"+id+"In").style.width=(i/IN_MAX*100)+"%"; $("#"+id+"Out").style.width=(o/OUT_MAX*100)+"%";
+  $("#"+id+"InN").textContent=fmt(i); $("#"+id+"OutN").textContent=fmt(o);
+}
+
+/* ---------- SpatialClaw "working" indicator ---------- */
+const TOOLNAME=["Reconstruct","Reconstruct","Reconstruct","Reconstruct","Reconstruct","Reconstruct","Reconstruct","SAM3 segment_image_by_text","SAM3 segment_video_by_text","SAM3 segment_video_by_text","SAM3 segment_video_by_text","SAM3 segment_video_by_text","SAM3 segment_video_by_text","SAM3 segment_video_by_text","SAM3 on each of 32 frames","Draw + show","ReturnAnswer"];
+function scStatus(t){
+  if(t>=SC_END) return null;
+  if(t<6.67) return ["other","Starting Jupyter kernel and tool clients",0];
+  for(let i=0;i<SC_CALLS.length;i++){ const c=SC_CALLS[i], k=i===0?"plan":"turn "+i;
+    if(t>=c.ls&&t<c.pf) return ["prefill",`VLM reading the context (${fmt(c.pin)} tokens) · ${k}`,c.ls];
+    if(t>=c.pf&&t<c.le) return ["decode",i===0?"VLM writing the plan":`VLM writing code · ${k}`,c.pf];
+    if(i>0&&c.et>0&&t>=c.xe-c.et&&t<c.xe) return ["tool",`Running ${TOOLNAME[i-1]}`,c.xe-c.et];
+    const nx=SC_CALLS[i+1]; if(nx&&t>=c.xe&&t<nx.ls) return ["other","Returning feedback to the VLM",c.xe];
+  }
+  return ["other","Waiting",0];
+}
+const KIND={prefill:"prefill",decode:"decode",tool:"tool",other:"wait"};
+/* ---------- per-frame update ---------- */
+function setBlk(el,state,val,prog){ el.className="blk "+state; if(val!=null) $(".v",el).textContent=val; const p=$(".pbar i",el); if(p&&prog!=null) p.style.width=(prog*100)+"%"; }
+/* Each trace follows its newest entry until the reader scrolls up. While a trace is being read the clock is paused. */
+const scrollers=Array.from(document.querySelectorAll(".tscroll")).map(sc=>({sc,trace:sc.parentElement,btn:sc.parentElement.querySelector(".resume"),follow:true,held:false}));
+const maxTop=o=>Math.max(0,o.sc.scrollHeight-o.sc.clientHeight);
+const atBottom=o=>maxTop(o)-o.sc.scrollTop<8;
+function setFollow(o,v){ if(o.follow===v) return; o.follow=v; o.trace.classList.toggle("free",!v); o.sc.classList.toggle("free",!v); o.btn.hidden=v; }
+const reading=()=>scrollers.some(o=>!o.follow);
+function followAll(){ scrollers.forEach(o=>setFollow(o,true)); }
+let snap=false;
+scrollers.forEach(o=>{
+  o.sc.addEventListener("wheel",e=>{ if(e.deltaY<0&&maxTop(o)>0) setFollow(o,false); else requestAnimationFrame(()=>{ if(atBottom(o)) setFollow(o,true); }); },{passive:true});
+  o.sc.addEventListener("touchstart",()=>{ o.held=true; if(maxTop(o)>0) setFollow(o,false); },{passive:true});
+  o.sc.addEventListener("touchend",()=>{ o.held=false; if(atBottom(o)) setFollow(o,true); },{passive:true});
+  o.sc.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse"&&maxTop(o)>0&&e.offsetX>o.sc.clientWidth) setFollow(o,false); });
+  o.sc.addEventListener("keydown",e=>{ if(["ArrowUp","PageUp","Home"].includes(e.key)&&maxTop(o)>0) setFollow(o,false); });
+  o.sc.addEventListener("scroll",()=>{ if(!o.follow&&!o.held&&atBottom(o)) setFollow(o,true); });
+  o.btn.addEventListener("click",()=>{ setFollow(o,true); });
+  const cue=o.trace.querySelector(".readcue"); if(cue) cue.addEventListener("click",()=>{ if(maxTop(o)>0){ setFollow(o,false); o.sc.scrollTop=0; } });
+});
+function stackScroll(stack){ const o=scrollers.find(x=>x.sc===stack.parentElement); if(!o||!o.follow) return; const y=maxTop(o), d=y-o.sc.scrollTop; o.sc.scrollTop=(snap||Math.abs(d)<1.5)?y:o.sc.scrollTop+d*0.2; }
+let lastVis="";
+function update(t){
+  $("#clock").textContent=t.toFixed(1)+" s";
+  let vis="";
+  for(const it of items){ const on=t>=it.t; if(on!==it.el.classList.contains("on")) it.el.classList.toggle("on",on); vis+=on?1:0; }
+  for(const o of typers) renderTyper(o,t);
+  // SC counters
+  let steps=0,tools=0,errs=0; SC_CALLS.forEach((c,i)=>{ if(i>0&&t>=c.ls) steps++; if(i>0&&t>=c.xe){ tools+=c.tools; if(STEPS[i-1].err) errs++; } });
+  $("#scSteps").textContent=steps; $("#scTools").textContent=tools; $("#scErr").textContent=errs;
+  // Paw counters + blocks
+  $("#pawSteps").textContent=(t>=PAW.sel[0]?1:0)+(t>=PAW.ans[0]?1:0);
+  $("#pawTools").textContent=(t>=PAW.da3[1]?1:0)+(t>=8.36?1:0)+(t>=8.74?1:0)+(t>=PAW.sam[1]?1:0);
+  const sel=t>=PAW.sel[1];
+  setBlk($("#bObj"),sel?"done":"wait",sel?"ambulance, road":"waiting…");
+  setBlk($("#bKey"),sel?"done":"wait",sel?"frames 0, 1, 2, 3":"waiting…");
+  setBlk($("#bRef"),sel?"done":"wait",sel?"camera @ frame 0":"waiting…");
+  $("#lk1").classList.toggle("on",sel);
+  const da=t<PAW.da3[0]?["wait","queued",0]:t<PAW.da3[1]?["live","running on 32 frames…",(t-PAW.da3[0])/(PAW.da3[1]-PAW.da3[0])]:["done","32 frames · 5.8 s",1];
+  setBlk($("#bDa3"),...da);
+  const sm=t<PAW.sam[0]?["wait","waiting for selection",0]:t<PAW.sam[1]?["live","ambulance, road · tracking…",(t-PAW.sam[0])/(PAW.sam[1]-PAW.sam[0])]:["done","2 objects · 32 frames · 7.1 s",1];
+  setBlk($("#bSam"),...sm);
+  document.querySelectorAll(".dr").forEach((el,i)=>{ const d=PAW.drafts[i], s=PAW.ans[0]; const f=Math.max(0,Math.min(1,(t-s)/d.f)); $(".pbar i",el).style.width=(f*100)+"%"; const fin=t>=s+d.f; el.className="dr"+(fin?" fin "+d.a:""); $(".ans",el).textContent=fin?d.a:"·"; });
+  // answers on QA card
+  $(".mark.sc").classList.toggle("on",t>=SC_END); $(".mark.paw").classList.toggle("on",t>=PAW.end);
+  const gt=t>=SC_END; $(".mark.gt").classList.toggle("on",gt); $('.opt[data-o="D"]').classList.toggle("gt-on",gt);
+  const st=scStatus(t), bz=$("#scBusy"); bz.hidden=!st;
+  if(st){ const k=$("#scBusyK"); k.className="kind "+st[0]; k.textContent=KIND[st[0]]; $("#scBusyT").innerHTML=esc(st[1])+'<span class="dots3"></span>'; $("#scBusyE").textContent=st[2]?(t-st[2]).toFixed(1)+" s":""; }
+  $("#scStamp").classList.toggle("on",t>=SC_END+0.3); $("#pawStamp").classList.toggle("on",t>=PAW.end+0.3);
+  drawCtx("sc",SC_SEGS,scTokens,t,SC_END); drawCtx("paw",PAW_SEGS,pawTokens,t,PAW.end);
+  // scroll after layout settles
+  stackScroll(scStack); stackScroll(pawStack);
+}
+
+/* ---------- clock ---------- */
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let speed=+(new URLSearchParams(location.search).get("speed"))||2, playing=!reduce, t=reduce?SC_END+0.5:0, last=null; const HOLD=4;
+function frame(now){ if(last==null) last=now; const dt=(now-last)/1000; last=now;
+  if(playing&&!reading()){ t+=dt*speed; if(t>SC_END+HOLD){ t=0; followAll(); } }
+  update(Math.min(t,SC_END+1.0)); requestAnimationFrame(frame); }
+$("#btnPlay").textContent=playing?"Pause":"Play";
+$("#btnPlay").addEventListener("click",()=>{ playing=!playing; $("#btnPlay").textContent=playing?"Pause":"Play"; });
+$("#btnRestart").addEventListener("click",()=>{ t=0; playing=true; $("#btnPlay").textContent="Pause"; const v=$("#vid"); try{v.currentTime=0;v.play();}catch(e){} });
+document.querySelectorAll("[data-speed]").forEach(b=>b.addEventListener("click",()=>{ speed=+b.dataset.speed; document.querySelectorAll("[data-speed]").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false")); }));
+function setBars(m){ document.documentElement.classList.toggle("timeonly",m==="time"); document.querySelectorAll("[data-bars]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.bars===m?"true":"false")); }
+document.querySelectorAll("[data-bars]").forEach(b=>b.addEventListener("click",()=>setBars(b.dataset.bars)));
+if(location.hash==="#time-only") setBars("time");
+window.__bars=setBars;
+window.__setSpeed=v=>{ if(v>0) speed=v; };
+window.__restart=()=>{ t=0; followAll(); };
+window.__state=()=>({t,speed,reading:reading()});
+requestAnimationFrame(frame);
+/* capture hook for frame-by-frame recording (not used in normal viewing) */
+window.__render=(tt,vsrc)=>{ document.documentElement.classList.add("capture"); playing=false; t=tt;
+  const v=$("#vid"); v.pause(); v.hidden=true; const im=$("#vidimg"); im.hidden=false;
+  snap=true; followAll(); update(Math.min(t,SC_END+1.0));
+  return new Promise(r=>{ if(im.getAttribute("src")===vsrc&&im.complete) return r(); im.onload=()=>r(); im.onerror=()=>r(); im.src=vsrc; }); };
+})();
+</script>

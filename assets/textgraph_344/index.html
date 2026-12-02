@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text graph construction, step by step</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Text graph construction on one real scene (the ambulance question). Left: the frame with its SAM 3 masks and the
+   text being written. Right: the Depth Anything 3 point cloud, drawn by hand on a 2D canvas with a z-buffer.
+   Colours come from a theme (?theme=snow|green); object 1 = ambulance, object 2 = road. */
+:root{
+  --ink:#1D2733; --mute:#64748A; --line:#D3DFEB; --card:#FFFFFF; --soft:#F1F6FB;
+  --accent:#3F6FA6; --accent-soft:#DCEAF6; --obj1:#2F6FD0; --obj2:#E0A63A;
+  --f-ui:"Manrope",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+:root[data-theme="green"]{
+  --ink:#1B1D23; --mute:#657064; --line:#DDE5D9; --soft:#F4F7F2;
+  --accent:#1D3B1C; --accent-soft:#E1E9DD; --obj1:#2E7D50; --obj2:#C98A1E;
+}
+*{ box-sizing:border-box; }
+html,body{ margin:0; background:var(--card); color:var(--ink); font-family:var(--f-ui); overflow:hidden; }
+.wrap{ padding:12px; display:flex; flex-direction:column; gap:10px; }
+.bar{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.step{ font:600 12.5px var(--f-ui); color:var(--mute); background:var(--soft); border:1px solid var(--line); border-radius:999px; padding:5px 11px; cursor:pointer; white-space:nowrap; }
+.step b{ font-weight:800; margin-right:4px; }
+.step.on{ color:#fff; background:var(--accent); border-color:var(--accent); }
+.step.done{ color:var(--accent); background:var(--accent-soft); border-color:var(--accent-soft); }
+.ctl{ margin-left:auto; display:flex; gap:6px; }
+.ctl button{ font:600 12.5px var(--f-ui); color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:5px 11px; cursor:pointer; }
+button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.grid{ display:grid; grid-template-columns:minmax(0, 0.92fr) minmax(0, 1.08fr); gap:10px; }
+.col{ display:flex; flex-direction:column; gap:10px; min-width:0; }
+.panel{ position:relative; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--soft); }
+.tag{ position:absolute; left:10px; top:8px; z-index:3; font:700 11px var(--f-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--ink); background:rgba(255,255,255,.88); border-radius:6px; padding:3px 8px; }
+.note{ position:absolute; right:10px; top:8px; z-index:3; font:600 11.5px var(--f-ui); color:var(--mute); background:rgba(255,255,255,.88); border-radius:6px; padding:3px 8px; }
+.frame{ aspect-ratio:612 / 340; background:#0b0f14; }
+.frame canvas{ display:block; width:100%; height:100%; }
+.legend{ position:absolute; left:10px; bottom:8px; z-index:3; display:flex; gap:6px; opacity:0; transition:opacity .4s; }
+.legend.on{ opacity:1; }
+.legend span{ font:700 11.5px var(--f-ui); color:#fff; border-radius:6px; padding:3px 8px; }
+.legend .o1{ background:var(--obj1); } .legend .o2{ background:var(--obj2); }
+.text{ height:236px; overflow-y:auto; background:var(--card); scrollbar-width:thin; }
+.text .tag{ position:sticky; top:0; left:auto; display:block; margin:0; border-radius:0; padding:9px 12px 5px; background:var(--card); }
+.text pre{ margin:0; padding:2px 12px 10px; font:400 11.5px/1.55 var(--f-mono); white-space:pre-wrap; word-break:break-word; color:var(--ink); }
+.text .ln{ display:block; opacity:0; transform:translateY(4px); transition:opacity .35s, transform .35s; }
+.text .ln.on{ opacity:1; transform:none; }
+.text .ln.dim{ color:var(--mute); }
+.text mark{ background:var(--accent-soft); color:var(--accent); font-weight:700; border-radius:3px; padding:0 2px; }
+.text .wait{ display:block; padding:8px 0 12px; font:500 12.5px var(--f-ui); color:var(--mute); }
+.cloud{ flex:1; min-height:320px; background:#F7FAFD; cursor:grab; touch-action:pan-y; }
+.cloud:active{ cursor:grabbing; }
+.cloud canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+.loading{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:600 13px var(--f-ui); color:var(--mute); }
+.ready .loading{ display:none; }
+.caption{ font:500 12.5px/1.45 var(--f-ui); color:var(--mute); min-height:2.9em; }
+.caption b{ color:var(--ink); font-weight:700; }
+@media (max-width:760px){
+  .grid{ grid-template-columns:minmax(0, 1fr); }
+  .cloud{ aspect-ratio:1 / 0.8; min-height:0; }
+  .step{ font-size:11.5px; padding:4px 9px; }
+  .ctl{ margin-left:0; }
+  .cloud .note{ display:none; }
+}
+</style>
+<div class="wrap">
+  <div class="bar" role="group" aria-label="Steps">
+    <button class="step" type="button" data-step="0"><b>1</b>Masks</button>
+    <button class="step" type="button" data-step="1"><b>2</b>Point cloud</button>
+    <button class="step" type="button" data-step="2"><b>3</b>Masks in 3D</button>
+    <button class="step" type="button" data-step="3"><b>4</b>Centers and motion</button>
+    <button class="step" type="button" data-step="4"><b>5</b>Text graph</button>
+    <span class="ctl"><button id="play" type="button">Pause</button><button id="again" type="button">Restart</button></span>
+  </div>
+  <div class="grid">
+    <div class="col">
+      <div class="panel frame"><span class="tag">Video frames</span><span class="note" id="fnote">frame 0</span>
+        <canvas id="frame" width="612" height="340" aria-label="Video frame with the SAM 3 masks of the ambulance and the road"></canvas>
+        <div class="legend" id="legend"><span class="o1">ambulance#1</span><span class="o2">road#1</span></div>
+      </div>
+      <div class="panel text"><span class="tag">Text graph</span><pre id="text" aria-live="off"></pre></div>
+    </div>
+    <div class="col">
+      <div class="panel cloud" id="cloudBox"><span class="tag">Depth Anything 3 point cloud</span><span class="note">drag to rotate</span>
+        <span class="loading">Loading the scene…</span>
+        <canvas id="pts" aria-label="Point cloud of the scene reconstructed by Depth Anything 3"></canvas><canvas id="over"></canvas>
+      </div>
+    </div>
+  </div>
+  <p class="caption" id="caption"></p>
+</div>
+<script>
+(function(){
+"use strict";
+const theme = new URLSearchParams(location.search).get("theme");
+if(theme) document.documentElement.dataset.theme = theme;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const hex = h => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+const C1 = hex(css("--obj1")), C2 = hex(css("--obj2")), ACC = css("--accent"), INK = css("--ink");
+const $ = s => document.querySelector(s);
+
+/* ---------- timeline (seconds at 1x) ---------- */
+const STEPS = [
+  { t:0,    name:"SAM 3 tracks the selected objects.", cap:"<b>SAM 3</b> detects each selected object on its keyframes and tracks its mask through the video." },
+  { t:5,    name:"Depth Anything 3 reconstructs the scene.", cap:"In parallel, <b>Depth Anything 3</b> estimates depth and camera pose, which lifts every pixel into one 3D point cloud." },
+  { t:10.5, name:"The masks are lifted into 3D.", cap:"Each mask selects the points of its object in the cloud, so every object now has a <b>3D location</b>." },
+  { t:14.5, name:"One center per object, per frame.", cap:"The <b>center</b> of an object is the median of its points. Following it over the frames gives its <b>position and velocity</b> in the reference view." },
+  { t:23.5, name:"The numbers are written as text.", cap:"These positions, distances, bearings and velocities are written out as the <b>text graph</b> that the VLM reads." },
+];
+const END = 33.5, HOLD = 3;
+let t = 0, playing = true, last = null;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- data ---------- */
+let D = null, P = null, RGB = null, OBJ = null, EDGE = null, OP = null, OF = null, OO = null, ORGB = null, OEDGE = null, oStart = null;
+const frames = [], masks = [];
+const img = u => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
+const pad = k => String(k).padStart(2, "0");
+
+// The clouds come as one lossless PNG: positions are 16-bit between the scene bounds (steps of about 1 mm),
+// stored as planes of bytes in the red, green and blue channels. See data.json "cloud.layout".
+function loadCloud(meta){
+  return fetch(meta.file).then(r => r.blob())
+    .then(b => createImageBitmap(b, { premultiplyAlpha:"none", colorSpaceConversion:"none" }))
+    .then(bm => {
+      const c = document.createElement("canvas"); c.width = bm.width; c.height = bm.height;
+      const x = c.getContext("2d", { willReadFrequently:true }); x.drawImage(bm, 0, 0);
+      const px4 = x.getImageData(0, 0, bm.width, bm.height).data, bytes = new Uint8Array(meta.bytes);
+      for(let i = 0, q = 0; i < meta.bytes; i += 3, q += 4){ bytes[i] = px4[q]; bytes[i+1] = px4[q+1]; bytes[i+2] = px4[q+2]; }
+      let off = 0;
+      const one = n => {
+        const xyz = new Float32Array(n * 3), rgb = new Uint8Array(n * 3), obj = new Uint8Array(n), edge = new Uint8Array(n);
+        for(let a = 0; a < 3; a++){
+          const hiB = off, loB = off + n, span = (meta.hi[a] - meta.lo[a]) / 65535; off += 2 * n;
+          for(let i = 0; i < n; i++) xyz[3*i + a] = ((bytes[hiB + i] << 8) | bytes[loB + i]) * span + meta.lo[a];
+        }
+        for(let a = 0; a < 3; a++){ for(let i = 0; i < n; i++) rgb[3*i + a] = bytes[off + i]; off += n; }
+        for(let i = 0; i < n; i++){ const f = bytes[off + i]; obj[i] = f & 3; edge[i] = f >> 2; } off += n;
+        return { xyz, rgb, obj, edge };
+      };
+      return { scene: one(meta.scene_n), objects: one(meta.objects_n) };
+    });
+}
+fetch("data.json").then(r => r.json()).then(d => Promise.all([
+  d, loadCloud(d.cloud),
+  Promise.all(Array.from({ length:32 }, (_, k) => img("frames/f" + pad(k) + ".webp"))),
+  Promise.all(Array.from({ length:32 }, (_, k) => img("masks/m" + pad(k) + ".png"))),
+])).then(([d, cl, fr, mk]) => {
+  D = d; P = cl.scene.xyz; RGB = cl.scene.rgb; OBJ = cl.scene.obj; EDGE = cl.scene.edge;
+  OP = cl.objects.xyz; OO = cl.objects.obj; ORGB = cl.objects.rgb; OEDGE = cl.objects.edge;
+  oStart = Int32Array.from(d.cloud.objects_start);
+  fr.forEach(i => frames.push(i)); mk.forEach(i => masks.push(i));
+  buildText(); tintMasks(); resize();
+  document.documentElement.classList.add("ready");
+  if(reduce){ t = END - 0.01; playing = false; started = true; $("#play").textContent = "Play"; }
+  requestAnimationFrame(loop);
+});
+
+/* ---------- left: frame + masks ---------- */
+const fc = $("#frame"), fx = fc.getContext("2d");
+const tinted = [];   // per frame: [ambulance layer, road layer] as coloured canvases
+function tintMasks(){
+  masks.forEach((m, k) => {
+    if(!m){ tinted[k] = null; return; }
+    const c = document.createElement("canvas"); c.width = 612; c.height = 340;
+    const x = c.getContext("2d"); x.drawImage(m, 0, 0);
+    const d = x.getImageData(0, 0, 612, 340), a = d.data;
+    const out = [1, 2].map(() => new ImageData(612, 340));
+    for(let i = 0; i < a.length; i += 4){
+      const am = a[i], rd = a[i + 1];
+      if(am > 40){ const o = out[0].data; o[i] = C1[0]; o[i+1] = C1[1]; o[i+2] = C1[2]; o[i+3] = am; }
+      else if(rd > 40){ const o = out[1].data; o[i] = C2[0]; o[i+1] = C2[1]; o[i+2] = C2[2]; o[i+3] = rd; }
+    }
+    tinted[k] = out.map(idata => { const cc = document.createElement("canvas"); cc.width = 612; cc.height = 340; cc.getContext("2d").putImageData(idata, 0, 0); return cc; });
+  });
+}
+function drawFrame(k, maskA){
+  if(frames[k]) fx.drawImage(frames[k], 0, 0, 612, 340);
+  if(maskA > 0 && tinted[k]){ fx.globalAlpha = 0.5 * maskA; fx.drawImage(tinted[k][1], 0, 0); fx.globalAlpha = 0.62 * maskA; fx.drawImage(tinted[k][0], 0, 0); fx.globalAlpha = 1; }
+  $("#fnote").textContent = "frame " + k + " · t = " + D.frames[k].t.toFixed(2) + " s";
+}
+
+/* ---------- left: text graph ---------- */
+const lines = [];   // {el, frame}: the frame whose data the line holds, or -1 for the header lines
+function buildText(){
+  const pre = $("#text"); let cur = -1;
+  D.text.forEach(raw => {
+    const m = raw.match(/^\[Frame (\d+)|^\[f(\d+) /);
+    if(m) cur = +(m[1] || m[2]);
+    const el = document.createElement("span"); el.className = "ln";
+    let h = raw.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    // highlight what the animation showed: the ambulance position, distance, bearing and velocity
+    h = h.replace(/(ambulance#1 : visible  )(pos \([^)]*\))(  )(dist [\d.]+m)(  )(bearing [^(]*)(\([^)]*\)  )(velocity \([^)]*\) m\/s)/, "$1<mark>$2</mark>$3<mark>$4</mark>$5<mark>$6</mark>$7<mark>$8</mark>");
+    h = h.replace(/(\| ambulance#1 )(\([^)]*\) [\d.]+m [\d.]+°[LR])/, "$1<mark>$2</mark>");
+    el.innerHTML = h;
+    if(/^\s+(camera|road#1|pairs)/.test(raw)) el.classList.add("dim");
+    pre.appendChild(el); lines.push({ el, frame: /^\[(Reference|Objects|Detailed)/.test(raw) ? -1 : cur });
+  });
+  const w = document.createElement("span"); w.className = "wait"; w.id = "wait"; w.textContent = "Written in step 5, from the centers on the right."; pre.insertBefore(w, pre.firstChild);
+}
+let shown = -2;
+function showText(upto, header){
+  $("#wait").hidden = header;
+  let lastOn = null;
+  lines.forEach(l => { const on = l.frame < 0 ? header : l.frame <= upto; l.el.classList.toggle("on", on); l.el.hidden = !on; if(on) lastOn = l.el; });
+  const key = (header ? 1000 : 0) + upto;
+  if(key !== shown){ shown = key; const boxEl = $("#text").parentElement; boxEl.scrollTop = lastOn ? Math.max(0, lastOn.offsetTop + lastOn.offsetHeight - boxEl.clientHeight + 8) : 0; }
+}
+
+/* ---------- right: point cloud ---------- */
+const box = $("#cloudBox"), pc = $("#pts"), px = pc.getContext("2d"), oc = $("#over"), ox = oc.getContext("2d");
+let W = 2, H = 2, dpr = 1, idata = null, zbuf = null, yaw = 0, pitch = 0, drag = null;
+function resize(){
+  dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  const r = box.getBoundingClientRect();
+  W = Math.max(2, Math.round(r.width * dpr)); H = Math.max(2, Math.round(r.height * dpr));
+  pc.width = oc.width = W; pc.height = oc.height = H;
+  idata = px.createImageData(W, H); zbuf = new Float32Array(W * H);
+  if(window.parent !== window){ try{ window.parent.postMessage({ textgraphHeight: Math.ceil(document.querySelector(".wrap").getBoundingClientRect().height) }, "*"); }catch(e){} }
+}
+window.addEventListener("resize", resize);
+box.addEventListener("pointerdown", e => { drag = { x:e.clientX, y:e.clientY, yaw, pitch }; box.setPointerCapture(e.pointerId); });
+box.addEventListener("pointermove", e => { if(drag){ yaw = drag.yaw + (e.clientX - drag.x) * 0.006; pitch = Math.max(-0.5, Math.min(0.6, drag.pitch + (e.clientY - drag.y) * 0.004)); } });
+box.addEventListener("pointerup", () => { drag = null; });
+
+// camera: orbit around the suggested target, starting from the suggested eye
+let cam = null;
+function setCamera(time){
+  const T = D.view.target_world, E = D.view.eye_world;
+  let dx = E[0] - T[0], dy = E[1] - T[1], dz = E[2] - T[2];
+  const r = Math.hypot(dx, dz), a0 = Math.atan2(dx, dz), a = a0 + yaw + (drag ? 0 : Math.sin(time * 0.22) * 0.16);
+  const el = Math.atan2(dy, r) + pitch, R = Math.hypot(dx, dy, dz) * 0.92;
+  const ex = T[0] + Math.sin(a) * Math.cos(el) * R, ey = T[1] + Math.sin(el) * R, ez = T[2] + Math.cos(a) * Math.cos(el) * R;
+  // basis: forward f, right r, up u
+  let fx_ = T[0] - ex, fy = T[1] - ey, fz = T[2] - ez; const fl = Math.hypot(fx_, fy, fz); fx_ /= fl; fy /= fl; fz /= fl;
+  let rx = -fz, rz = fx_; const rl = Math.hypot(rx, rz); rx /= rl; rz /= rl;           // right = f x up(0,1,0), y component is 0
+  const ux = -rz * fy, uy = rz * fx_ - rx * fz, uz = rx * fy;                         // up = r x f
+  const foc = 0.95 * Math.max(W, H * 1.25);
+  cam = { ex, ey, ez, fx:fx_, fy, fz, rx, rz, ux, uy, uz, foc };
+}
+function proj(x, y, z){
+  const dx = x - cam.ex, dy = y - cam.ey, dz = z - cam.ez;
+  const cz = dx * cam.fx + dy * cam.fy + dz * cam.fz; if(cz < 0.3) return null;
+  return [W / 2 + (dx * cam.rx + dz * cam.rz) / cz * cam.foc, H / 2 - (dx * cam.ux + dy * cam.uy + dz * cam.uz) / cz * cam.foc, cz];
+}
+// splat one array of points; colour(i) writes into `col` and returns the alpha (0..1) or 0 to skip
+const col = [0, 0, 0];
+function splat(xyz, from, to, size, colour){
+  const d = idata.data, c = cam;
+  for(let i = from; i < to; i++){
+    const a = colour(i); if(a <= 0) continue;
+    const dx = xyz[3*i] - c.ex, dy = xyz[3*i+1] - c.ey, dz = xyz[3*i+2] - c.ez;
+    const cz = dx * c.fx + dy * c.fy + dz * c.fz; if(cz < 0.3) continue;
+    const sx = (W / 2 + (dx * c.rx + dz * c.rz) / cz * c.foc) | 0, sy = (H / 2 - (dx * c.ux + dy * c.uy + dz * c.uz) / cz * c.foc) | 0;
+    for(let yy = sy; yy < sy + size; yy++){
+      if(yy < 0 || yy >= H) continue;
+      for(let xx = sx; xx < sx + size; xx++){
+        if(xx < 0 || xx >= W) continue;
+        const p = yy * W + xx; if(cz >= zbuf[p]) continue; zbuf[p] = cz;
+        const q = p * 4, ia = 1 - a;
+        d[q] = col[0] * a + 247 * ia; d[q+1] = col[1] * a + 250 * ia; d[q+2] = col[2] * a + 253 * ia; d[q+3] = 255;
+      }
+    }
+  }
+}
+const lerp = (a, b, u) => a + (b - a) * u, cl = u => Math.max(0, Math.min(1, u));
+const TINT = 0.32;   // how strongly the mask colour tints the inside of an object in 3D
+
+function drawCloud(s){
+  // s: { built (frames shown, 0..32), kObj (frame whose ambulance is shown), lift (0..1 object colour), dim (0..1 background fade) }
+  zbuf.fill(1e9); const d = idata.data; for(let i = 0; i < d.length; i += 4){ d[i] = 247; d[i+1] = 250; d[i+2] = 253; d[i+3] = 255; }
+  const n = Math.min(D.scene_n, Math.floor(s.built * D.per_frame)), kObj = s.kObj, per = D.per_frame, lift = s.lift, dim = s.dim;
+  const size = dpr > 1.2 ? 2 : 2;
+  splat(P, 0, n, size, i => {
+    const o = OBJ[i], f = (i / per) | 0;
+    if(o === 1 && f !== kObj) return 0;                       // the ambulance moves: only the current frame's points
+    let r = RGB[3*i], g = RGB[3*i+1], b = RGB[3*i+2];
+    if(o === 0){ const y = (r + g + b) / 3; r = lerp(r, lerp(y, 236, 0.45), dim); g = lerp(g, lerp(y, 240, 0.45), dim); b = lerp(b, lerp(y, 246, 0.45), dim); }
+    else {                                                   // lifted mask: a see-through tint inside, the full colour on its boundary
+      const c = o === 1 ? C1 : C2, u = lift * (EDGE[i] ? 1 : TINT); r = lerp(r, c[0], u); g = lerp(g, c[1], u); b = lerp(b, c[2], u);
+    }
+    col[0] = r; col[1] = g; col[2] = b; return 1;
+  });
+  if(lift > 0 && kObj >= 0){                                  // denser points on the masks, once they are lifted
+    splat(OP, oStart[kObj], oStart[kObj + 1], size, i => {   // interior: the object's own colours with a light tint
+      if(OEDGE[i]) return 0;
+      const c = OO[i] === 1 ? C1 : C2, u = TINT;
+      col[0] = lerp(ORGB[3*i], c[0], u); col[1] = lerp(ORGB[3*i+1], c[1], u); col[2] = lerp(ORGB[3*i+2], c[2], u); return lift;
+    });
+    splat(OP, oStart[kObj], oStart[kObj + 1], size + 1, i => {   // boundary: solid, drawn a little larger
+      if(!OEDGE[i]) return 0;
+      const c = OO[i] === 1 ? C1 : C2; col[0] = c[0]; col[1] = c[1]; col[2] = c[2]; return lift;
+    });
+  }
+  px.putImageData(idata, 0, 0);
+}
+
+function line3(a, b){ const p = proj(a[0], a[1], a[2]), q = proj(b[0], b[1], b[2]); if(!p || !q) return; ox.beginPath(); ox.moveTo(p[0], p[1]); ox.lineTo(q[0], q[1]); ox.stroke(); }
+function drawOverlay(s){
+  ox.clearRect(0, 0, W, H); if(s.grid <= 0) return;
+  const O = D.origin, amb = k => D.frames[k].objects["ambulance#1"], road = k => D.frames[k].objects["road#1"];
+  const gy = O[1] + road(0).pos[1];                           // the ground: the height of the road center
+  ox.lineWidth = 1 * dpr; ox.globalAlpha = 0.55 * s.grid; ox.strokeStyle = ACC;
+  for(let x = -8; x <= 8; x += 2) line3([O[0] + x, gy, O[2]], [O[0] + x, gy, O[2] - 24 * s.grid]);
+  for(let z = 0; z <= 24; z += 2){ if(z > 24 * s.grid) break; line3([O[0] - 8, gy, O[2] - z], [O[0] + 8, gy, O[2] - z]); }
+  ox.globalAlpha = s.grid;
+  // reference view: camera at frame 0, at the origin of the grid
+  const o = proj(O[0], O[1], O[2]);
+  if(o){ ox.fillStyle = INK; ox.beginPath(); ox.arc(o[0], o[1], 4 * dpr, 0, 7); ox.fill(); label("reference: camera @ f0", o[0] + 8 * dpr, o[1] - 6 * dpr, INK); }
+  if(s.kC < 0){ ox.globalAlpha = 1; return; }
+  // centers so far, as a trail on the ground and in the air
+  ox.lineWidth = 2 * dpr; ox.strokeStyle = "rgb(" + C1 + ")"; ox.fillStyle = "rgb(" + C1 + ")";
+  for(let k = 0; k < s.kC; k++) line3(amb(k).world, amb(k + 1).world);
+  for(let k = 0; k <= s.kC; k += 1){ const p = proj(...amb(k).world); if(p){ ox.beginPath(); ox.arc(p[0], p[1], (k === s.kC ? 5 : 2.2) * dpr, 0, 7); ox.fill(); } }
+  const a = amb(s.kC), c = proj(...a.world);
+  // drop line to the ground, so the height reads
+  ox.setLineDash([3 * dpr, 3 * dpr]); ox.lineWidth = 1 * dpr; line3(a.world, [a.world[0], gy, a.world[2]]); ox.setLineDash([]);
+  // velocity vector (metres per second, drawn for one second)
+  const v = a.vel, tip = [a.world[0] + v[0], a.world[1] + v[1], a.world[2] + v[2]], q = proj(...tip);
+  if(c && q && Math.hypot(q[0] - c[0], q[1] - c[1]) > 6){
+    ox.lineWidth = 3 * dpr; ox.strokeStyle = INK; ox.fillStyle = INK; ox.beginPath(); ox.moveTo(c[0], c[1]); ox.lineTo(q[0], q[1]); ox.stroke();
+    const an = Math.atan2(q[1] - c[1], q[0] - c[0]), h = 9 * dpr;
+    ox.beginPath(); ox.moveTo(q[0], q[1]); ox.lineTo(q[0] - h * Math.cos(an - 0.4), q[1] - h * Math.sin(an - 0.4)); ox.lineTo(q[0] - h * Math.cos(an + 0.4), q[1] - h * Math.sin(an + 0.4)); ox.closePath(); ox.fill();
+  }
+  if(c){
+    const b = a.bearing, bt = Math.abs(Math.round(b)) + "° " + (b >= 0 ? "right" : "left");
+    card(c[0], c[1], ["ambulance#1", "pos (" + a.pos.map(n => n.toFixed(2)).join(", ") + ")", "dist " + a.dist.toFixed(2) + " m · bearing " + bt, "velocity (" + a.vel.map(n => n.toFixed(2)).join(", ") + ") m/s"]);
+  }
+  const r = road(s.kC), rp = proj(...r.world);
+  if(rp){ ox.fillStyle = "rgb(" + C2 + ")"; ox.beginPath(); ox.arc(rp[0], rp[1], 4.5 * dpr, 0, 7); ox.fill(); label("road#1", rp[0] + 8 * dpr, rp[1] + 4 * dpr, INK); }
+  ox.globalAlpha = 1;
+}
+function label(txt, x, y, color){
+  ox.font = "600 " + (11.5 * dpr) + "px Manrope, sans-serif"; const w = ox.measureText(txt).width;
+  ox.fillStyle = "rgba(255,255,255,.86)"; ox.fillRect(x - 3 * dpr, y - 11 * dpr, w + 6 * dpr, 15 * dpr); ox.fillStyle = color; ox.fillText(txt, x, y);
+}
+function card(x, y, rows){
+  const fs = 11.5 * dpr, lh = 15.5 * dpr; ox.font = "500 " + fs + "px JetBrains Mono, monospace";
+  let w = 0; rows.forEach((r, i) => { ox.font = (i ? "500 " : "800 ") + fs + "px " + (i ? "JetBrains Mono, monospace" : "Manrope, sans-serif"); w = Math.max(w, ox.measureText(r).width); });
+  const bw = w + 16 * dpr, bh = rows.length * lh + 10 * dpr;
+  let bx = x + 14 * dpr, by = y - bh - 12 * dpr; if(bx + bw > W - 6) bx = x - bw - 14 * dpr; if(bx < 6) bx = 6; if(by < 30 * dpr) by = y + 16 * dpr;
+  ox.fillStyle = "rgba(255,255,255,.94)"; ox.strokeStyle = "rgb(" + C1 + ")"; ox.lineWidth = 1.5 * dpr;
+  ox.beginPath(); ox.roundRect(bx, by, bw, bh, 7 * dpr); ox.fill(); ox.stroke();
+  rows.forEach((r, i) => { ox.font = (i ? "500 " : "800 ") + fs + "px " + (i ? "JetBrains Mono, monospace" : "Manrope, sans-serif"); ox.fillStyle = i ? INK : "rgb(" + C1 + ")"; ox.fillText(r, bx + 8 * dpr, by + 6 * dpr + lh * (i + 0.72)); });
+}
+
+/* ---------- one frame of the animation ---------- */
+const ease = u => { u = cl(u); return u * u * (3 - 2 * u); };
+function state(time){
+  const S = STEPS, u = i => cl((time - S[i].t) / ((i < 4 ? S[i + 1].t : END) - S[i].t));
+  const step = time >= S[4].t ? 4 : time >= S[3].t ? 3 : time >= S[2].t ? 2 : time >= S[1].t ? 1 : 0;
+  const s = { step, k:0, mask:0, built:0, kObj:-1, lift:0, dim:0, grid:0, kC:-1, textUpto:-1, header:false };
+  if(step === 0){ s.k = Math.round(ease(cl((time - 0.4) / 4)) * 31); s.mask = ease((time - 0.9) / 1.2); }
+  if(step === 1){ const b = ease(u(1) / 0.86); s.built = b * 32; s.k = Math.min(31, Math.floor(b * 31.99)); s.kObj = s.k; s.mask = 1; }
+  if(step === 2){ s.built = 32; s.k = 31; s.kObj = 31; s.mask = 1; s.lift = ease(u(2) / 0.6); s.dim = s.lift * 0.75; }
+  if(step === 3){ s.built = 32; s.mask = 1; s.lift = 1; s.dim = 0.75; s.grid = ease(u(3) / 0.16); const w = cl((u(3) - 0.2) / 0.74); s.k = Math.round(w * 31); s.kObj = s.k; s.kC = u(3) > 0.16 ? s.k : -1; }
+  if(step === 4){ s.built = 32; s.mask = 1; s.lift = 1; s.dim = 0.75; s.grid = 1; s.header = time > S[4].t + 0.3; const w = cl((u(4) - 0.12) / 0.7); s.k = Math.round(w * 31); s.kObj = s.k; s.kC = s.k; s.textUpto = u(4) > 0.12 ? s.k : -1; }
+  return s;
+}
+let lastStep = -1;
+function render(time){
+  const s = state(Math.min(time, END - 0.001));
+  drawFrame(s.k, s.mask); $("#legend").classList.toggle("on", s.mask > 0.5);
+  setCamera(time); drawCloud(s); drawOverlay(s); showText(s.textUpto, s.header);
+  if(s.step !== lastStep){
+    lastStep = s.step; $("#caption").innerHTML = STEPS[s.step].cap;
+    document.querySelectorAll(".step").forEach((b, i) => { b.classList.toggle("on", i === s.step); b.classList.toggle("done", i < s.step); });
+  }
+}
+// Playback starts from the first step when the reader scrolls to the animation (about a third of it on screen).
+// After that it only runs while it is on screen, and picks up where it stopped.
+let visible = true, started = !("IntersectionObserver" in window), drawnIdle = false;
+if(!started) new IntersectionObserver(es => {
+  const e = es[es.length - 1]; visible = e.isIntersecting;
+  if(!started && e.intersectionRatio >= 0.3){ started = true; t = 0; last = null; }
+}, { threshold:[0, 0.3] }).observe(document.querySelector(".wrap"));
+function loop(now){
+  if(last == null) last = now; const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if(!started){ if(!drawnIdle){ render(0); drawnIdle = true; } }      // waiting: show the first frame, still
+  else if(visible && !document.hidden){
+    if(playing){ t += dt; if(t > END + HOLD) t = 0; }
+    render(t);
+  }
+  requestAnimationFrame(loop);
+}
+$("#play").addEventListener("click", () => { playing = !playing; $("#play").textContent = playing ? "Pause" : "Play"; });
+$("#again").addEventListener("click", () => { t = 0; playing = true; started = true; $("#play").textContent = "Pause"; });
+document.querySelectorAll(".step").forEach(b => b.addEventListener("click", () => { t = STEPS[+b.dataset.step].t + 0.01; started = true; }));
+window.__tg = { seek: v => { t = v; playing = false; started = true; }, state: () => ({ t, playing, started }) };
+})();
+</script>
+</html>
